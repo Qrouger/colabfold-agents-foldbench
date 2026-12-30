@@ -42,6 +42,35 @@ class Bonds(unittest.TestCase):
             again = {r["bond"]: r for r in bonds.measure(os.path.join(d, "run.tgz"))}
             self.assertEqual({k: v for k, v in again["C-N"].items() if k != "run"}, {k: v for k, v in rows["C-N"].items() if k != "run"})
 
+    def test_failed_folds_do_not_enter_bond_statistics(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = os.path.join(d, "run")
+            for target, gap in (("ok", 1.329), ("bad", 1.429)):
+                folder = os.path.join(root, "pred", target)
+                os.makedirs(folder)
+                with open(os.path.join(folder, target + ".cif"), "w") as f:
+                    f.write(cif(gap))
+            status = os.path.join(root, "status.csv")
+            with open(status, "w") as f:
+                f.write("pdb_id,exit\nok,0\nbad,1\n")
+            archive = os.path.join(d, "run.tgz")
+            for partial in (False, True):
+                if partial:
+                    with open(os.path.join(root, "pred", "bad", "bad.cif"), "w") as f:
+                        f.write(cif(1.429).replace("0.0000", "?"))
+                    with open(status, "w") as f:
+                        f.write("pdb_id,exit\nbad,running\n")
+                with tarfile.open(archive, "w:gz") as t:
+                    t.add(os.path.join(root, "pred"), "./run/pred")
+                    t.add(status, "run/status.csv")
+                for source in (root, archive):
+                    row = bonds.measure(source)[0]
+                    self.assertEqual((row["structures"], row["bonds"]), (1, 2))
+                    self.assertAlmostEqual(row["mean"], 1.329)
+            os.remove(status)
+            with self.assertRaises(ValueError):
+                bonds.measure(root)
+
     def test_rendered_winner_and_evaluation_copy(self):
         with tempfile.TemporaryDirectory() as d:
             run = os.path.join(d, "run")
