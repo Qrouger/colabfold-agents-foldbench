@@ -11,7 +11,7 @@ Writes <run>/pred/<pdb_id>/<pdb_id>.cif and its samples and JSONs, <run>/pred/<p
 exit status, seconds, tokens). A run skips successful folds and retries the rest; a folder that holds another build or
 other settings is refused. The status is "running" until the fold finishes,
 "timeout" on timeout, "binary-changed" on a rebuild during a fold and "empty" for exit 0 without a non-empty .cif.
-<run>/run.json records the settings, the binary's sha256 and git commit, and the GPU.
+<run>/run.json records the settings, the binary's sha256, the checkout at the start of the run, and the GPU.
 """
 import argparse
 import csv
@@ -160,6 +160,9 @@ def main(argv=None):
         changed = [k for k in ("model", "binary_sha256", "gpu", "seeds", "settings", "extra", "env") if old.get(k) != run_meta[k]]
         if changed:
             sys.exit(f"{args.run} holds another run (different " + ", ".join(changed) + "): give this one its own --run folder")
+        # The same binary can outlive its checkout. A retry or extension still belongs to the original run.
+        run_meta["commit"] = old.get("commit")
+        run_meta["dirty"] = old.get("dirty")
         run_meta["targets"] = list(dict.fromkeys(old.get("targets", []) + targets))      # (the smoke list first, then all)
     status_path = os.path.join(args.run, "status.csv")
     if os.path.exists(status_path):

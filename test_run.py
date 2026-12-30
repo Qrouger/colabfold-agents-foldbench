@@ -103,7 +103,7 @@ class ResumeTests(unittest.TestCase):
                 run.main(args)
             self.assertEqual(stop.exception.code, expected)
 
-        submit("T1\n", 0)
+        submit("T1\n", 0, commit="original")
         marker.parent.mkdir(exist_ok=True)
         marker.write_text("ready")
         meta = folder / "run.json"
@@ -113,14 +113,15 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(marker.read_text(), "ready")
         submit("T2\nT2\n", 0)
         self.assertEqual(marker.read_text(), "")
-        self.assertEqual(json.loads(meta.read_text())["targets"], ["T1", "T2"])
+        self.assertEqual(json.loads(meta.read_text()), {**json.loads(before), "targets": ["T1", "T2"]})
         marker.write_text("ready")
         before = meta.read_bytes()
         submit("T3\n", f"{subset}: targets absent from manifest.csv: ['T3']")
         self.assertEqual(meta.read_bytes(), before)
         self.assertEqual(marker.read_text(), "ready")
         (folder / "pred/T1/T1.cif").unlink()
-        submit("T1\n", 1)
+        submit("T1\nT2\n", 1)
+        self.assertEqual(json.loads(meta.read_text()), json.loads(before))
         self.assertEqual(marker.read_text(), "")
 
 
