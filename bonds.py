@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Backbone bond lengths of predicted structures: a check DockQ does not make.
 
-    python3 bonds.py runs/base runs/arm [runs/more.tgz ...] [--csv=out.csv]
+    python3 bonds.py runs/base runs/arm [runs/more.tgz ...] [--spread] [--csv=out.csv]
 
     python3 bonds.py --pool runs/base-s*.csv [--csv=base.csv]
 
@@ -13,6 +13,11 @@ Without --pool, each argument is a run folder of run.py (or a .tgz of one, or an
 length, its standard deviation (SD) and how many are off by more than 0.15 A. Broken bonds are counted but left out of the mean and the SD,
 so that one bad loop does not hide a small change of all the others. Count a named sample once, including when cf-af3 also writes
 the winning sample under the target name. Exclude targets marked unsuccessful in run.py's status.csv. Skip score.py's evaluation copies in eval/post.
+
+With --spread, also print the quartiles of each bond's length and their distance apart (IQR). A mean and an SD cannot tell a wider
+bulk from a heavier tail, and the two want different explanations: noise added almost everywhere widens the quartiles and leaves
+the broken count alone, while a failure that fires occasionally does the reverse. --spread needs the structures, so it is not
+available with --pool, whose CSV reports carry only a mean and an SD.
 
 Compare folds of the same targets, seeds and settings only. Low-precision arithmetic in the diffusion module can widen the SD while mean
 DockQ stays level: rounding in the last, low-noise steps moves atoms by a few hundredths of an angstrom.
@@ -31,6 +36,10 @@ from pathlib import Path, PurePosixPath
 
 IDEAL = {"C-N": 1.329, "N-CA": 1.458, "CA-C": 1.525}      # Engh and Huber
 LIMIT = 0.15
+# A histogram over the kept range, so --spread costs fixed memory however many bonds
+# arrive. 6000 bins across +/-0.15 A is 0.00005 A a bin, far finer than the quartile
+# differences worth reading, which run to thousandths.
+BINS = 6000
 
 
 def atoms(text):
@@ -147,14 +156,22 @@ def unique_structures(path, failed):
         yield where, data
 
 
-def measure(path):
+def measure(path, spread=False):
     def empty():
         return {k: [0, 0.0, 0.0, 0] for k in IDEAL}  # kept, sum, sum of squares, broken
+
+    def empty_bins():
+        return {k: [0] * BINS for k in IDEAL}
 
     # A tar stream may put status.csv last. Keep per-folder sums and defer
     # errors from partial files until we know which folds succeeded.
     failed, errors = set(), {}
     counts, parts = Counter(), defaultdict(empty)
+    # Binned the same way as the sums, per folder, so a failed fold leaves the
+    # quartiles exactly as it leaves the mean. A shared histogram would keep its
+    # bonds while the sums dropped them, and the two columns of one row would
+    # then describe different populations.
+    hparts = defaultdict(empty_bins) if spread else None
     for where, data in unique_structures(path, failed):
         try:
             at = atoms(data.decode("utf-8", "replace"))
@@ -171,20 +188,47 @@ def measure(path):
                 v[0] += 1
                 v[1] += e
                 v[2] += e * e
+                if hparts is not None:
+                    hparts[where][kind][bin_of(e)] += 1
     for where, message in errors.items():
         if where not in failed:
             raise ValueError(f"{where}: {message}")
     count, total = 0, empty()
+    hist = empty_bins() if spread else None
     for where, sums in parts.items():
         if where in failed:
             continue
         count += counts[where]
         for kind, values in sums.items():
             total[kind] = [a + b for a, b in zip(total[kind], values)]
-    return summary(os.path.basename(path.rstrip("/")), count, total)
+        if hist is not None:
+            for kind, counted in hparts[where].items():
+                row = hist[kind]
+                for i, c in enumerate(counted):
+                    if c:
+                        row[i] += c
+    return summary(os.path.basename(path.rstrip("/")), count, total, hist)
 
 
-def summary(name, count, total):
+def bin_of(e):
+    """Index in [0, BINS) for a deviation in [-LIMIT, +LIMIT]."""
+    i = int((e + LIMIT) / (2 * LIMIT) * BINS)
+    return 0 if i < 0 else BINS - 1 if i >= BINS else i
+
+
+def quantile(counts, n, p):
+    """The p-quantile of the binned deviations, at the centre of the bin it lands in."""
+    if n <= 0:
+        return math.nan      # with nothing counted, "seen >= want" is true at the first bin
+    want, seen = p * n, 0
+    for i, c in enumerate(counts):
+        seen += c
+        if seen >= want:
+            return (i + 0.5) / BINS * (2 * LIMIT) - LIMIT
+    return math.nan
+
+
+def summary(name, count, total, hist=None):
     rows = []
     for kind, (n, s, q, broken) in total.items():
         if not (n or broken):
@@ -197,8 +241,13 @@ def summary(name, count, total):
         else:
             mean_len = math.nan
             sd = math.nan
-        rows.append(dict(run=name, structures=count, bond=kind, bonds=n + broken,
-                         mean=mean_len, sd=sd, broken=broken / (n + broken)))
+        row = dict(run=name, structures=count, bond=kind, bonds=n + broken,
+                   mean=mean_len, sd=sd, broken=broken / (n + broken))
+        if hist is not None:
+            base = IDEAL[kind]
+            qs = [base + quantile(hist[kind], n, p) if n else math.nan for p in (0.25, 0.5, 0.75)]
+            row.update(p25=qs[0], p50=qs[1], p75=qs[2], iqr=qs[2] - qs[0])
+        rows.append(row)
     return rows
 
 
@@ -247,18 +296,29 @@ def main(argv):
     paths = [a for a in argv if not a.startswith("--")]
     out = next((a[6:] for a in argv if a.startswith("--csv=")), None)
     pooled = "--pool" in argv
-    if not paths or any(a.startswith("--") and a != "--pool" and not a.startswith("--csv=") for a in argv):
+    spread = "--spread" in argv
+    known = ("--pool", "--spread")
+    if not paths or any(a.startswith("--") and a not in known and not a.startswith("--csv=") for a in argv):
         sys.exit(__doc__)
+    if pooled and spread:
+        # The reports --pool reads carry a mean and an SD, from which no quantile follows.
+        sys.exit("--spread needs the structures: run it on the run folders, not on --pool reports")
     rows = []
-    print(f"{'run':32s} {'files':>6s} {'bond':5s} {'bonds':>8s} {'mean A':>8s} {'SD A':>8s} {'off by >0.15 A':>15s}")
+    head = f"{'run':32s} {'files':>6s} {'bond':5s} {'bonds':>8s} {'mean A':>8s} {'SD A':>8s} {'off by >0.15 A':>15s}"
+    if spread:
+        head += f" {'p25 A':>8s} {'p50 A':>8s} {'p75 A':>8s} {'IQR A':>8s}"
+    print(head)
     if pooled and out and os.path.exists(out) and any(os.path.samefile(out, p) for p in paths):
         sys.exit("choose a different --csv output to preserve the input reports")
-    reports = [("pooled", pool(paths))] if pooled else ((p, measure(p)) for p in paths)
+    reports = [("pooled", pool(paths))] if pooled else ((p, measure(p, spread)) for p in paths)
     for path, got in reports:
         if not got:
             sys.exit(f"{path}: no predicted backbone found")
         for r in got:
-            print(f"{r['run'][:32]:32s} {r['structures']:6d} {r['bond']:5s} {r['bonds']:8d} {r['mean']:8.4f} {r['sd']:8.4f} {100 * r['broken']:14.3f}%", flush=True)
+            line = f"{r['run'][:32]:32s} {r['structures']:6d} {r['bond']:5s} {r['bonds']:8d} {r['mean']:8.4f} {r['sd']:8.4f} {100 * r['broken']:14.3f}%"
+            if spread:
+                line += f" {r['p25']:8.4f} {r['p50']:8.4f} {r['p75']:8.4f} {r['iqr']:8.4f}"
+            print(line, flush=True)
         rows += got
     if out:
         with open(out, "w", newline="") as f:
