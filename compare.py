@@ -14,6 +14,9 @@ those the reference scored: one the mode has no score for counts as not acceptab
 mode scored is left out. Both counts are printed.
 The two sides must have been asked for the same targets. To compare fewer, as after a run of subset-smoke.txt, name the list
 with --subset: both sides are held to it, and a target of the list without a score still counts against the mode.
+With --require-complete the comparison fails when the two sides did not score the same interfaces. absent() already prints those
+counts, but a one-sided gap biases the result rather than merely widening it, and the counts sit at the end of a line that is
+easy to pass over. Nothing changes without the flag.
 With --different-seeds the two sides may use different seeds and different numbers of them. For each interface scored by at
 least one reference seed, the share at 0.23 or better counts all seeds on each side. A missing score counts as a miss on
 either side. Mean DockQ uses the available scores and requires at least one on each side. Targets are resampled as above.
@@ -67,6 +70,21 @@ def options(argv):
     return (*pool.arguments(args), different)
 
 
+def without_require_complete(argv):
+    """(argv without --require-complete, whether it was there), leaving a --subset value of that name alone"""
+    kept, complete, rest = [], False, iter(argv)
+    for a in rest:
+        if a == "--subset":
+            kept.append(a)
+            if (path := next(rest, None)) is not None:
+                kept.append(path)          # (a file may be named like a flag: options() keeps it, so do we)
+        elif a == "--require-complete":
+            complete = True
+        else:
+            kept.append(a)
+    return kept, complete
+
+
 def match(spec, ref, mode, wanted, different):
     """the mode's runs, in the reference's order of seeds unless the sides have different ones"""
     seeds = [[run_seeds(r, wanted) for r in side] for side in (ref, mode)]
@@ -114,7 +132,7 @@ def absent(both, judged, extra, missing, what):
             + (f"; {extra} only the mode scored, left out" if extra else ""))
 
 
-def compare_pair(spec, ref, mode, wanted, different=False):
+def compare_pair(spec, ref, mode, wanted, different=False, complete=False):
     mode = match(spec, ref, mode, wanted, different)
     A, B = ([pool.top(run, wanted=wanted) for run in runs] for runs in (ref, mode))
     dockq, share, both, judged, extra, missing, _ = rows(A, B, lambda v: v >= pool.CUT, float, different)
@@ -124,6 +142,9 @@ def compare_pair(spec, ref, mode, wanted, different=False):
     print(f"{os.path.basename(os.path.normpath(mode[0]))}: {len(ref)} seeds{f' against {len(mode)}' if different else ''}, {len(share)} targets, {both} {unit}"
           + absent(both, judged, extra, missing, "acceptable"))
     ok = True
+    if complete and (judged != both or extra):
+        print(f"  coverage         NOT equal: {judged - both} the mode has no score for, {extra} only the mode scored")
+        ok = False
     for name, x, limit, form in (("mean DockQ", dockq, -0.02, "+.4f"), ("share acceptable", share, -2.0, "+.2f")):
         lo, hi = interval(x, np.random.default_rng(0))
         good = lo > limit
@@ -139,7 +160,8 @@ if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         sys.exit(__doc__)
     try:
-        specs, wanted, different = options(sys.argv[1:])
-        sys.exit(0 if all([compare_pair(*args, different=different) for args in pool.checked_pairs(specs, wanted, not different)]) else 1)
+        argv, complete = without_require_complete(sys.argv[1:])
+        specs, wanted, different = options(argv)
+        sys.exit(0 if all([compare_pair(*args, different=different, complete=complete) for args in pool.checked_pairs(specs, wanted, not different)]) else 1)
     except (ValueError, OSError) as exc:
         sys.exit(str(exc))
