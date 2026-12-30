@@ -50,6 +50,14 @@ fails, tell PLUMB before proceeding. Only the trunk changes, so skip the bond ch
 
 **`--approx=2` and `--settings=--defaults` belong to every run of every round, except that R15 leaves `--approx=2` out.** Without `--approx=2` the switches do nothing.
 
+**Sparse attention on `faster`.** R1–R15 use pinned builds through batch 48.
+Keep the flags shown here for both arms, including extensions with more seeds.
+On those builds `--approx=2` already permits sparse attention where eligible and `--spatt` is an unknown flag.
+
+From batch 49 ([`009fa7a1`](https://github.com/sokrypton/colabfold-cuda/commit/009fa7a17c4c4fdf83158a8b0e6d4d7b9d3df829)), `--approx=2` uses dense attention. Use `--approx=2 --spatt` to permit sparse attention in either precision.
+For new paired rounds, keep that permission the same on both arms unless the round specifically compares dense and sparse attention.
+Record the commit and full flags with each result.
+
 **Run one seed per invocation and per directory.** For six paired seeds use twelve directories.
 Keep the five samples for that seed together. The scorer chooses the top sample once per target in a
 directory, and the comparison requires one seed per run. Splitting a multi-seed table afterwards cannot
