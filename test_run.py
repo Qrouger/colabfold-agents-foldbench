@@ -95,9 +95,9 @@ class ResumeTests(unittest.TestCase):
         args = [f"--data={self.root}", f"--subset={subset}", f"--run={folder}", f"--binary={binary}", "--model=x"]
         marker = folder / "eval/lookup.txt"
 
-        def submit(targets, expected):
+        def submit(targets, expected, commit=None):
             subset.write_text(targets)
-            with mock.patch.object(run, "_sh", return_value=None), mock.patch.object(run, "_gpu", return_value=None), \
+            with mock.patch.object(run, "_sh", return_value=commit), mock.patch.object(run, "_gpu", return_value=None), \
                  mock.patch.object(run.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "")), \
                  mock.patch("sys.stdout", new=io.StringIO()), self.assertRaises(SystemExit) as stop:
                 run.main(args)
@@ -106,11 +106,13 @@ class ResumeTests(unittest.TestCase):
         submit("T1\n", 0)
         marker.parent.mkdir(exist_ok=True)
         marker.write_text("ready")
-        submit("T1\n", 0)
+        meta = folder / "run.json"
+        before = meta.read_bytes()
+        submit("T1\n", 0, commit="later checkout")
+        self.assertEqual(meta.read_bytes(), before)
         self.assertEqual(marker.read_text(), "ready")
         submit("T2\nT2\n", 0)
         self.assertEqual(marker.read_text(), "")
-        meta = folder / "run.json"
         self.assertEqual(json.loads(meta.read_text())["targets"], ["T1", "T2"])
         marker.write_text("ready")
         before = meta.read_bytes()
