@@ -152,11 +152,15 @@ arms, report each half separately and decide on all twelve paired seeds together
 bond check. A pass applies to OpenDDE in plain 8-bit on Hopper alone. It is not part of the speed charts, which use `--approx=2`.
 
 **R16, fixed 2026-12-30 17:38 UTC, before any fold.** Dense attention in both arms: `--fp8 --approx=2`, without `--spatt`. On an H100 the arm
-took 0.3, 1.2 and 2.0% less at 400, 1,000 and 1,400 tokens. First check that the two builds give different bytes at 400 and 1,000 tokens.
+took 1.2 and 2.0% less at 1,000 and 1,400 tokens. First check that the two builds give the same bytes at 400 tokens and different bytes at 600 and 1,000.
 Then apply the same three checks as R2 to all 150 targets, pooling seeds 400 to 405, with `--settings=--defaults`. Check ligand success for
 the top sample and over all five samples. Count overflow retries in both arms and report them; they do not decide. If any check misses, run
 406 to 411 on both arms, report each half separately and decide on all twelve paired seeds together. No third round. The denoiser is
 unchanged, so no bond check. A pass applies to Chai-1 with `--fp8 --approx=2` on Hopper alone.
+
+Correction, 2026-12-30 18:29 UTC, before any score: the kernel runs from 577 to 2,047 tokens, which 52 of the 150 targets reach. The first version
+of this text asked for different bytes at 400 tokens and gave a 0.3% gain there, which was timing noise. TAMARIND found it. The targets,
+seeds and checks above are unchanged. Please also report the 52 targets by themselves; they do not decide.
 
 ## Report
 
