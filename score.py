@@ -66,6 +66,25 @@ def postprocess(src, dst):
     os.replace(part, dst)
 
 
+def detail_matches_sample(filename, pdb_id, target_key, raw_prefixes):
+    """True when a cached FoldBench detail JSON belongs to (pdb_id, seed, sample),
+    including pandas float-upcast spellings like '{pdb_id}_44.0_0.0_*.json'."""
+    if not filename.endswith(".json"):
+        return False
+    if any(filename.startswith(p) for p in raw_prefixes):
+        return True
+    head = f"{pdb_id}_"
+    if not filename.startswith(head):
+        return False
+    parts = filename[len(head):].split("_")
+    if len(parts) < 3:
+        return False
+    try:
+        return sample_id({"pdb_id": pdb_id, "seed": parts[0], "sample": parts[1]}) == target_key
+    except ValueError:
+        return False
+
+
 def stage_prediction(src, dst, previous, current):
     name = os.path.basename(dst)
     source = digest(src)
@@ -244,7 +263,7 @@ for (pdb_id, raw_seed, raw_sample, seed, sample, src, dst), (staged, entry) in z
         if os.path.isdir(detail_dir):
             prefixes = {f"{pdb_id}_{raw_seed}_{raw_sample}_", f"{pdb_id}_{seed}_{sample}_"}
             for fn in os.listdir(detail_dir):
-                if fn.endswith(".json") and any(fn.startswith(p) for p in prefixes):
+                if detail_matches_sample(fn, pdb_id, (seed, sample), prefixes):
                     path = os.path.join(detail_dir, fn)
                     if os.path.isfile(path):
                         os.remove(path)
@@ -352,6 +371,14 @@ def finite(value):
         return False
 
 
+def metric_ok(value, lo, hi=None):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(v) and v >= lo and (hi is None or v <= hi)
+
+
 def chosen(evdir):
     with open(os.path.join(evdir, NAME, "prediction_reference.csv"), newline="") as f:
         best, _ = top_samples(csv.DictReader(f))
@@ -365,9 +392,9 @@ def scored_in(evdir, task, best=None):
         rows = top_rows(rows, best)
     if task == "interface_protein_ligand":
         # FoldBench writes lddt-pli. Both measurements must come from the same sample.
-        return {key(x) for x in rows if finite(x.get("rmsd")) and finite(x.get("lddt-pli", x.get("lddt_pli")))}
+        return {key(x) for x in rows if metric_ok(x.get("rmsd"), 0.0) and metric_ok(x.get("lddt-pli", x.get("lddt_pli")), 0.0, 1.0)}
     metric = "dockq_score" if task.startswith("interface") else "lddt"
-    return {key(x) for x in rows if finite(x.get(metric))}
+    return {key(x) for x in rows if metric_ok(x.get(metric), 0.0, 1.0)}
 
 
 want = {t: {key(x) for x in csv.DictReader(open(os.path.join(tdir, f"{t}.csv")))} for t in present}
