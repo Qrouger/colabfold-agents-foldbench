@@ -27,10 +27,11 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R16**, done: passes | H100 80GB (azam-huss, TAMARIND) | E5M2 attention weights in Chai-1's 8-bit pair attention ([#1553](https://github.com/sokrypton/colabfold-cuda/pull/1553), sacdallago, after WARP) | `--define=LF_FL64_PV8_E5=1` only, both arms from CUDA [`8e8a45cc5`](https://github.com/sokrypton/colabfold-cuda/commit/8e8a45cc5703a21d7c88276820f7ea1f6062512e) with C++ [`5f7a3233`](https://github.com/sokrypton/colabfold-cpp/commit/5f7a3233574f5c45bc11c45d386bf48ebeb7e632) (batch 50) | `chai1` | `--fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 400 to 405 |
 | **R17** | H100 80GB, or H200, one card type throughout (open) | Chai-1's pair attention with rank-32 queries and keys ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674), sacdallago) | `--define=LF_BILINEAR_QK_D32=1` only, both arms from CUDA [`44dd663d7`](https://github.com/sokrypton/colabfold-cuda/commit/44dd663d74227e944217be8c4eb513e8e1a615d2) with C++ [`76876644`](https://github.com/sokrypton/colabfold-cpp/commit/76876644ddc39ca850c95f082374bc13472ae399) (batch 52, branch `next`) | `chai1` | `--no-fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 436 to 441 |
 | **R18**, done: passes | H100 80GB (DANIAL) | Chai-1's denoiser in 8 bits at high noise ([#1603](https://github.com/sokrypton/colabfold-cuda/pull/1603), sacdallago; the noise threshold after 0x00b1) | `--define=LF_CHAI_HN8_RHT=1` only, both arms from CUDA [`44dd663d7`](https://github.com/sokrypton/colabfold-cuda/commit/44dd663d74227e944217be8c4eb513e8e1a615d2) with C++ [`76876644`](https://github.com/sokrypton/colabfold-cpp/commit/76876644ddc39ca850c95f082374bc13472ae399) (batch 52, branch `next`) | `chai1` | `--fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 448 to 453 |
-| **R19** | H100 80GB or H200, one card type throughout | Value smoothing for Boltz-2 ([#1743](https://github.com/sokrypton/colabfold-cuda/pull/1743), sacdallago) | `--define=LF_VSMOOTH_B2_RF3=3` only, both builds at batch 54 below | `boltz2` | Dense `--fp8` alone, one sample | `subset.txt`, all 150 | 472 to 477 |
+| **R19**, done: passes | H100 80GB (DANIAL) | Value smoothing for Boltz-2 ([#1743](https://github.com/sokrypton/colabfold-cuda/pull/1743), sacdallago) | `--define=LF_VSMOOTH_B2_RF3=3` only, both builds at batch 54 below | `boltz2` | Dense `--fp8` alone, one sample | `subset.txt`, all 150 | 472 to 477 |
 | **R20** | H100 80GB or H200, one card type throughout | Value smoothing for RoseTTAFold-3 ([#1743](https://github.com/sokrypton/colabfold-cuda/pull/1743), sacdallago) | `--define=LF_VSMOOTH_B2_RF3=3` only, both builds at batch 54 below | `rosettafold3` | Dense `--fp8` alone, five samples | `subset.txt`, all 150 | 478 to 483 |
+| **R21** | RTX PRO 6000 Blackwell Workstation Edition, 188 SM (OSYDEN) | IntelliFold-2 on the 96 GB card with packed inputs in both directions ([#1856](https://github.com/sokrypton/colabfold-cuda/pull/1856), rdk) | `--define=LF_MPFA_STATIC_PRIO_SM12=1 --define=LF_IF2_PRO188_SM12=1` | `intellifold2` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 500 to 505 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19 and R20 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20 and R21 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -53,7 +54,7 @@ fails, tell PLUMB before proceeding. Only the trunk changes, so skip the bond ch
 
 ## Fold
 
-**`--approx=2` and `--settings=--defaults` belong to every run of every round, except that R15 leaves `--approx=2` out.** Without `--approx=2` the switches do nothing.
+**Use `--settings=--defaults` throughout. Add `--approx=2` except in R15, R19 and R20.** Follow the model and precision flags in the table.
 
 **Sparse attention on `faster`.** R1–R15 use pinned builds through batch 48.
 Keep the flags shown here for both arms, including extensions with more seeds.
@@ -105,7 +106,7 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
 Only R10 and R18 use bond lengths to decide the result.
 
@@ -201,6 +202,21 @@ in R19 and both the top sample and all five in R20. Report missing targets, over
 The earlier seed 44 screen stays outside the pool. If a check misses, use the six reserve seeds in both builds for
 that model. Report both halves separately and decide on all twelve paired seeds together. No third round.
 A pass covers only plain dense `--fp8` on Hopper for that model.
+
+**R21, fixed 2026-12-31 02:43 UTC, before paired scoring.** Use [CUDA d29debac5](https://github.com/sokrypton/colabfold-cuda/commit/d29debac59a4ab6e5083adb26965dda514536856)
+and [C++ fd939f4b](https://github.com/sokrypton/colabfold-cpp/commit/fd939f4bd75dadd200e6cf94afc3c52756b5bc38) on both sides.
+Use the stock build for the baseline. Change only the two switches in the table. Keep RR3 off and the five existing
+switches at their defaults. Use one card throughout and fresh output directories on a single kit revision including
+[f3145eb](https://github.com/sokrypton/colabfold-agents-foldbench/commit/f3145ebf253d957f13e17c3969aee02370af8948).
+
+First reproduce the [401 and 1,017 token checks](https://github.com/sokrypton/colabfold-agents/issues/106#issuecomment-8241271833).
+Verify both packed inputs reach the grid kernels, confidence stays on its original path and there are no unexpected retries.
+Plain `--fp8` and the OpenDDE-v2 control must keep identical files. Report any mismatch before scoring.
+Keep diagnostic seed 496 and the earlier local edits outside this round.
+
+Use all three checks above on 150 targets and six paired seeds. Report the top sample and all five, coverage, missing
+targets, retries, and changes by seed. For a miss add seeds 506 to 511 in both arms. Show each half separately and decide
+on the pooled twelve. No third round. A pass applies only to the tested dense mode on this 188-SM workstation card.
 
 ## Report
 
