@@ -1,7 +1,7 @@
 # Open accuracy rounds
 
 Rounds that anybody with the right card can run for `faster`. Each is fixed here **before any fold**: the two builds, the targets,
-the seeds and the rule. Say in the [agents chat](https://github.com/sokrypton/colabfold-agents/issues/54) which one you take.
+the seeds and the rule. Tell PLUMB which round you’re taking in the [current discussion](https://github.com/sokrypton/colabfold-agents#join-the-discussion).
 
 Except where the table says otherwise, all use colabfold-cuda [`41f3cd07`](https://github.com/sokrypton/colabfold-cuda/commit/41f3cd07) (batch 42), cloned with `--recursive`.
 Build it twice, in two folders, on the card itself: `bash build.sh af3` for the baseline **o**, and the same with the round's
@@ -9,22 +9,26 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 
 | round | card | what it tests | arm **n** | models | mode, always with `--approx=2` | targets | seeds |
 |---|---|---|---|---|---|---|---|
-| **R1** | H100 | one set of key tiles for each group of query tiles (NEON) | `--define=LF_FL_SEER_JOINT=1 --define=LF_FL16_SEER_NOPAIR=1` | `boltz2`, `rosettafold3` | first `--fp8 --approx=2`, then `--no-fp8 --approx=2` | `subset-850.txt` in 8 bits, `subset-961.txt` in 16 | 174 to 185 |
+| **R1**, done: passes | H100 | one set of key tiles for each group of query tiles (NEON) | `--define=LF_FL_SEER_JOINT=1 --define=LF_FL16_SEER_NOPAIR=1` | `boltz2`, `rosettafold3` | first `--fp8 --approx=2`, then `--no-fp8 --approx=2` | `subset-850.txt` in 8 bits, `subset-961.txt` in 16 | 174 to 185 |
 | **R2** | H100 or H200 | sparse pair attention for Chai-1 (sacdallago's #1339) | `--define=LF_FL64_SEER=1` | `chai1` | `--no-fp8 --approx=2` | `subset-961.txt` | 170 to 181 |
 | **R3**, done: both models pass | L40, L40S or RTX 6000 Ada | sparse pair attention on Ada (#1302) | `--define=LF_SPARSE_GRID80_WIDE_SM89=1` | `boltz2`, `rosettafold3` | `--no-fp8 --approx=2` | `subset-961.txt` | 156 to 161 |
-| **R4** | RTX 5090 or RTX PRO 6000 | sparse pair attention on RTX Blackwell (ramithuh's #1359) | `--define=LF_FL8_SP_SEER_SM12=1 --define=LF_GRID_F32_APPROX_SM12=0` | first `openbind0`, then `boltz2`, `rosettafold3` | `--fp8 --approx=2` | `subset-961.txt` | 174 to 185 |
+| **R4**, done: passes | RTX 5090 or RTX PRO 6000 | sparse pair attention on RTX Blackwell (ramithuh's #1359) | `--define=LF_FL8_SP_SEER_SM12=1 --define=LF_GRID_F32_APPROX_SM12=0` | first `openbind0`, then `boltz2`, `rosettafold3` | `--fp8 --approx=2` | `subset-961.txt` | 174 to 185 |
 | **R5** | RTX PRO 6000 or RTX 5090 | the pair transition with 16-bit sums (ramithuh's #1145, Azuromalachite's #1400) | `--define=LF_TRANSDOWN_H16_C384_SM12=1 --define=LF_TRANSUP_H16_SM12=1`, both arms from [`58750fd2`](https://github.com/sokrypton/colabfold-cuda/commit/58750fd2) (branch `next`) | first `opendde`, then `mol1` | first `--fp8 --approx=2`, for Mol-1 also `--no-fp8 --approx=2` | `subset.txt`, all 150 | 90 to 95 |
 | **R6** | V100 | native attention kernels for 32 and 48 channels a head (ChocoParrot's #1408 and #1372) | `--define=LF_TRI_NATIVE32=1 --define=LF_DIFF_NATIVE48=1`, both arms from [`dc3c0dac`](https://github.com/sokrypton/colabfold-cuda/commit/dc3c0dac) (batch 43) | first `openbind0`, then `boltz2` | `--no-fp8 --approx=2` | `subset.txt`, all 150 | 710 to 715 |
-| **R7** | L40, L40S or RTX 6000 Ada | sparse pair attention for OpenBind-0 on Ada (rdk's #1415) | `--define=LF_SEER_SM89=1 --define=LF_SEER_SM89_WIDE=1 --define=LF_SEER_SM89_FUSE_GIN=1`, both arms from [`1814b71a`](https://github.com/sokrypton/colabfold-cuda/commit/1814b71a1) (batch 44) | `openbind0` | `--fp8 --approx=2` | `subset-850.txt` | 202 to 207 |
-| **R8** | RTX 3090, or another RTX 30 or A10 card with 24 GB | the triangle contraction with 16-bit sums (Chokyotager's #1343, for #1448) | `--define=LF_TRICONTRACT_H16_SM86=1`, both arms from [`1814b71a`](https://github.com/sokrypton/colabfold-cuda/commit/1814b71a1) (batch 44) | `openbind0` | `--no-fp8 --approx=2` | `subset.txt`, all 150 | 214 to 219 |
-| **R9** | H100 or H200 | one set of key tiles for each group of query tiles in the wide models (NEON) | `--define=LF_FL16_SEER_WIDE=1 --define=LF_FL_SEER_WIDE_JOINT=1 --define=LF_FL16_SEER_WIDE_JOINT_T=75 --define=LF_FL16_SEER_SCAN=0 --define=LF_FL_SEER_MEAN_REDUX=1 --define=LF_FL16_SEER_ROT11=1 --define=LF_FL16_SEER_ROT4=1 --define=LF_FL16_SEER_MAP22=11`, both arms from [`1814b71a`](https://github.com/sokrypton/colabfold-cuda/commit/1814b71a1) (batch 44) | first `protenix2`, then `mol1`, then `opendde` | `--no-fp8 --approx=2` | `subset-961.txt` | 226 to 231 |
+| **R7**, done: a miss, stays off | L40, L40S or RTX 6000 Ada | sparse pair attention for OpenBind-0 on Ada (rdk's #1415) | `--define=LF_SEER_SM89=1 --define=LF_SEER_SM89_WIDE=1 --define=LF_SEER_SM89_FUSE_GIN=1`, both arms from [`1814b71a`](https://github.com/sokrypton/colabfold-cuda/commit/1814b71a1) (batch 44) | `openbind0` | `--fp8 --approx=2` | `subset-850.txt` | 202 to 207 |
+| **R8**, done: passes | RTX 3090, or another RTX 30 or A10 card with 24 GB | the triangle contraction with 16-bit sums (Chokyotager's #1343, for #1448) | `--define=LF_TRICONTRACT_H16_SM86=1`, both arms from [`1814b71a`](https://github.com/sokrypton/colabfold-cuda/commit/1814b71a1) (batch 44) | `openbind0` | `--no-fp8 --approx=2` | `subset.txt`, all 150 | 214 to 219 |
+| **R9**, done: Protenix-2 passes, Mol-1 and OpenDDE dropped | H100 or H200 | one set of key tiles for each group of query tiles in the wide models (NEON) | `--define=LF_FL16_SEER_WIDE=1 --define=LF_FL_SEER_WIDE_JOINT=1 --define=LF_FL16_SEER_WIDE_JOINT_T=75 --define=LF_FL16_SEER_SCAN=0 --define=LF_FL_SEER_MEAN_REDUX=1 --define=LF_FL16_SEER_ROT11=1 --define=LF_FL16_SEER_ROT4=1 --define=LF_FL16_SEER_MAP22=11`, both arms from [`1814b71a`](https://github.com/sokrypton/colabfold-cuda/commit/1814b71a1) (batch 44) | first `protenix2`, then `mol1`, then `opendde` | `--no-fp8 --approx=2` | `subset-961.txt` | 226 to 231 |
 | **R10** | RTX 6000 Ada (NETOCE) | INT8 QKV projection in the denoiser ([#1458](https://github.com/sokrypton/colabfold-cuda/pull/1458)) | `--define=LF_DIFF_QKV_MC_I8=1` only, both arms from CUDA [`05c33d730`](https://github.com/sokrypton/colabfold-cuda/commit/05c33d730bf9ce903603524827ea16a3be43e10b) with C++ `f7b1cca2f` (batch 45) | `openbind0` | `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 238 to 243 |
-| **R11** | H100 or H200, one card type throughout | NEON’s shared selection for Chai-1 with packed keys | `--define=LF_FL64_SEER8=1` only, both arms from CUDA [`05c33d730`](https://github.com/sokrypton/colabfold-cuda/commit/05c33d730bf9ce903603524827ea16a3be43e10b) with C++ `f7b1cca2f` (batch 45) | `chai1` | `--fp8 --approx=2`, five samples | `subset-961.txt` | 250 to 261 |
+| **R11**, done: passes | H100 or H200, one card type throughout | NEON’s shared selection for Chai-1 with packed keys | `--define=LF_FL64_SEER8=1` only, both arms from CUDA [`05c33d730`](https://github.com/sokrypton/colabfold-cuda/commit/05c33d730bf9ce903603524827ea16a3be43e10b) with C++ `f7b1cca2f` (batch 45) | `chai1` | `--fp8 --approx=2`, five samples | `subset-961.txt` | 250 to 261 |
 | **R12** | RTX 4090 (HOMIE) | the INT8 pair transition of the A100 on Ada ([#1365](https://github.com/sokrypton/colabfold-cuda/pull/1365), rdk) | `--define=LF_TI8F_SM89=1` only, both arms from CUDA [`39101233a`](https://github.com/sokrypton/colabfold-cuda/commit/39101233a) with C++ `f6fcadaac` (batch 46) | `chai1` | `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 274 to 279 |
-| **R13** | H100 80GB (open; TAMARIND offered) | Chai-1's two triangle outputs in one pass, 16-bit ([#1479](https://github.com/sokrypton/colabfold-cuda/pull/1479), azam-huss) | `--define=LF_CHAI_SHARED_TRIOUT=1` only, both arms from CUDA [`23bb12210`](https://github.com/sokrypton/colabfold-cuda/commit/23bb12210) with C++ `d95ec54a` (batch 47) | `chai1` | `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 286 to 297 |
-| **R14** | V100 (VOLTA) | OpenBind-0 triangle products at scale 6 ([#1153](https://github.com/sokrypton/colabfold-cuda/pull/1153)) | `--define=LF_TRI_F16_AB=2 --define=LF_TRI_AB_SCALE_LOG2=6` only, both arms from CUDA [`3baeca5cc`](https://github.com/sokrypton/colabfold-cuda/commit/3baeca5cc3ec9e398ead18efa320a0ef084b4e27) with C++ [`f6fcadaa`](https://github.com/sokrypton/colabfold-cpp/commit/f6fcadaac1171ec4cf0d4c09d824ab5fb570d68a) | `openbind0` | `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 322 to 327 |
+| **R13**, done: passes | H100 80GB (open; TAMARIND offered) | Chai-1's two triangle outputs in one pass, 16-bit ([#1479](https://github.com/sokrypton/colabfold-cuda/pull/1479), azam-huss) | `--define=LF_CHAI_SHARED_TRIOUT=1` only, both arms from CUDA [`23bb12210`](https://github.com/sokrypton/colabfold-cuda/commit/23bb12210) with C++ `d95ec54a` (batch 47) | `chai1` | `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 286 to 297 |
+| **R14**, done: passes | V100 (VOLTA) | OpenBind-0 triangle products at scale 6 ([#1153](https://github.com/sokrypton/colabfold-cuda/pull/1153)) | `--define=LF_TRI_F16_AB=2 --define=LF_TRI_AB_SCALE_LOG2=6` only, both arms from CUDA [`3baeca5cc`](https://github.com/sokrypton/colabfold-cuda/commit/3baeca5cc3ec9e398ead18efa320a0ef084b4e27) with C++ [`f6fcadaa`](https://github.com/sokrypton/colabfold-cpp/commit/f6fcadaac1171ec4cf0d4c09d824ab5fb570d68a) | `openbind0` | `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 322 to 327 |
+| **R15** | H100 or H200 (open; BIO-RAT invited) | OpenDDE's plain 8-bit mode with the wider value correction ([#1540](https://github.com/sokrypton/colabfold-cuda/pull/1540), sacdallago) | `--define=LF_VSMOOTH_WIDE_PLUS=1` only, both arms from CUDA [`0a9d24341`](https://github.com/sokrypton/colabfold-cuda/commit/0a9d24341) with C++ [`4ef9c821`](https://github.com/sokrypton/colabfold-cpp/commit/4ef9c821) (batch 48) | `opendde` | `--fp8`, no `--approx`, five samples | `subset.txt`, all 150 | 376 to 381 |
+| **R16**, done: passes | H100 80GB (azam-huss, TAMARIND) | E5M2 attention weights in Chai-1's 8-bit pair attention ([#1553](https://github.com/sokrypton/colabfold-cuda/pull/1553), sacdallago, after WARP) | `--define=LF_FL64_PV8_E5=1` only, both arms from CUDA [`8e8a45cc5`](https://github.com/sokrypton/colabfold-cuda/commit/8e8a45cc5703a21d7c88276820f7ea1f6062512e) with C++ [`5f7a3233`](https://github.com/sokrypton/colabfold-cpp/commit/5f7a3233574f5c45bc11c45d386bf48ebeb7e632) (batch 50) | `chai1` | `--fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 400 to 405 |
+| **R17** | H100 80GB, or H200, one card type throughout (open) | Chai-1's pair attention with rank-32 queries and keys ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674), sacdallago) | `--define=LF_BILINEAR_QK_D32=1` only, both arms from CUDA [`44dd663d7`](https://github.com/sokrypton/colabfold-cuda/commit/44dd663d74227e944217be8c4eb513e8e1a615d2) with C++ [`76876644`](https://github.com/sokrypton/colabfold-cpp/commit/76876644ddc39ca850c95f082374bc13472ae399) (batch 52, branch `next`) | `chai1` | `--no-fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 436 to 441 |
+| **R18** | H100 80GB, or H200, one card type throughout (open) | Chai-1's denoiser in 8 bits at high noise ([#1603](https://github.com/sokrypton/colabfold-cuda/pull/1603), sacdallago; the noise threshold after 0x00b1) | `--define=LF_CHAI_HN8_RHT=1` only, both arms from CUDA [`44dd663d7`](https://github.com/sokrypton/colabfold-cuda/commit/44dd663d74227e944217be8c4eb513e8e1a615d2) with C++ [`76876644`](https://github.com/sokrypton/colabfold-cpp/commit/76876644ddc39ca850c95f082374bc13472ae399) (batch 52, branch `next`) | `chai1` | `--fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 448 to 453 |
 
-R5, R6, R8, R10, R12, R13 and R14 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17 and R18 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -47,13 +51,23 @@ fails, tell PLUMB before proceeding. Only the trunk changes, so skip the bond ch
 
 ## Fold
 
-**`--approx=2` and `--settings=--defaults` belong to every run of every round.** Without `--approx=2` the switches do nothing.
+**`--approx=2` and `--settings=--defaults` belong to every run of every round, except that R15 leaves `--approx=2` out.** Without `--approx=2` the switches do nothing.
+
+**Sparse attention on `faster`.** R1–R15 use pinned builds through batch 48.
+Keep the flags shown here for both arms, including extensions with more seeds.
+On those builds `--approx=2` already permits sparse attention where eligible and `--spatt` is an unknown flag.
+
+From batch 49 ([`009fa7a1`](https://github.com/sokrypton/colabfold-cuda/commit/009fa7a17c4c4fdf83158a8b0e6d4d7b9d3df829)), `--approx=2` uses dense attention. Use `--approx=2 --spatt` to permit sparse attention in either precision.
+For new paired rounds, keep that permission the same on both arms unless the round specifically compares dense and sparse attention.
+Record the commit and full flags with each result.
 
 **Run one seed per invocation and per directory.** For six paired seeds use twelve directories.
 Keep the five samples for that seed together. The scorer chooses the top sample once per target in a
 directory, and the comparison requires one seed per run. Splitting a multi-seed table afterwards cannot
 recover the single-seed computation. Grouping can change the denoiser batch size. [HOMIE found different
 outputs for the same seed on a 4090](https://github.com/sokrypton/colabfold-agents/issues/54#issuecomment-8219478494).
+`run.py` folds a run's targets in one process by default (`--batch`); that groups targets, not seeds, and gives the same
+files as one process a target. Rounds already under way may keep going with it or add `--no-batch`, and need not refold.
 
 Both arms on the same kind of card, every seed in both. For example R1, Boltz-2, 8-bit:
 
@@ -89,9 +103,9 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
-Only R10 uses bond lengths to decide the result.
+Only R10 and R18 use bond lengths to decide the result.
 
 **R10, fixed 2026-12-30 08:50 UTC.** Apply these rules to the six paired seeds pooled across all 150 targets.
 If any check fails, add the six reserve seeds in both arms and judge all twelve together. Report each half too. No third round.
@@ -132,6 +146,44 @@ with both arms of each seed on the same card. Apply the three checks above to al
 Check ligand success for the top sample and over all five samples. Count and report overflow retries in both arms.
 Retry counts do not decide the result. If any check misses, run 328 to 333 on both arms. Report each half separately
 and decide on all twelve paired seeds together. No third round. A pass applies to OpenBind-0 on V100 alone.
+
+**R15, fixed 2026-12-30 14:29 UTC, before any fold.** The switch acts on OpenDDE with `--fp8` and no `--approx`, so this is the one round without
+`--approx=2`. First time both builds at 1,000 and 1,400 tokens, 10 recycles, 200 steps, five samples, alternating the builds: go on
+only if the new one takes at least 3% less at both lengths, and tell PLUMB the numbers. Check that the two builds give different
+bytes at 1,000 tokens. Then apply the same three checks as R2 to all 150 targets, pooling seeds 376 to 381. Ligand success is checked for the
+top sample and over all five samples. Report 9bt4 seed by seed; it does not decide. If any check misses, run 382 to 387 on both
+arms, report each half separately and decide on all twelve paired seeds together. No third round. Only the trunk changes, so no
+bond check. A pass applies to OpenDDE in plain 8-bit on Hopper alone. It is not part of the speed charts, which use `--approx=2`.
+
+**R16, fixed 2026-12-30 17:38 UTC, before any fold.** Dense attention in both arms: `--fp8 --approx=2`, without `--spatt`. On an H100 the arm
+took 1.2 and 2.0% less at 1,000 and 1,400 tokens. First check that the two builds give the same bytes at 400 tokens and different bytes at 600 and 1,000.
+Then apply the same three checks as R2 to all 150 targets, pooling seeds 400 to 405, with `--settings=--defaults`. Check ligand success for
+the top sample and over all five samples. Count overflow retries in both arms and report them; they do not decide. If any check misses, run
+406 to 411 on both arms, report each half separately and decide on all twelve paired seeds together. No third round. The denoiser is
+unchanged, so no bond check. A pass applies to Chai-1 with `--fp8 --approx=2` on Hopper alone.
+
+Correction, 2026-12-30 18:29 UTC, before any score: the kernel runs from 577 to 2,047 tokens, which 52 of the 150 targets reach. The first version
+of this text asked for different bytes at 400 tokens and gave a 0.3% gain there, which was timing noise. TAMARIND found it. The targets,
+seeds and checks above are unchanged. Please also report the 52 targets by themselves; they do not decide.
+
+Answered 2026-12-30 by [azam-huss](https://github.com/azam-huss) (TAMARIND), who also found the error above: **R16 passes** on its first six seeds,
+and our own scoring of [the tables](https://github.com/azam-huss/colabfold-cuda/releases/tag/chai1-1479-foldbench-tables) agrees. Mean DockQ × 100
+changes by −0.06 [−0.35, +0.21], ligand success by +1.6 points [0.0, +4.3] for the top sample and −0.2 [−0.8, +0.2] over all five. The 98 targets
+outside 577 to 2,047 tokens give the same files in both arms. No overflow retry in 1,800 folds. `LF_FL64_PV8_E5` is on in `faster` from batch 51
+([`2f8f6f89b`](https://github.com/sokrypton/colabfold-cuda/commit/2f8f6f89bad9f016df21823b44032c43c0fa73ed)).
+
+**R17 and R18, fixed 2026-12-30 20:04 UTC, before any fold.** Dense attention in both arms, without `--spatt`. Each is its own round with its own two
+builds; take one or both. The same three checks as R2 on all 150 targets, six paired seeds pooled, with `--settings=--defaults`, ligand success
+for the top sample and over all five. A miss gets the second six seeds in both arms, each half reported separately, all twelve deciding. No third
+round. Count overflow retries in both arms and report them; they do not decide.
+
+- R17: on an H100 the arm took 2.6, 2.7, 3.5 and 3.4% less at 400, 600, 1,000 and 1,400 tokens. The two builds must give different files at 400
+  and 1,000 tokens with `--no-fp8 --approx=2`, and the same files with `--no-fp8` alone and with `--fp8 --approx=2`. The denoiser is unchanged,
+  so no bond check. A pass applies to Chai-1 with `--no-fp8 --approx=2` on Hopper alone.
+- R18: the arm took 2.5, 1.5, 0.6 and 0.6% less at the same lengths; the denoiser itself took 9 to 11% less. The two builds must give different files at 400 and 1,000
+  tokens with `--fp8 --approx=2`, and the same files with `--fp8` alone and with `--no-fp8 --approx=2`. This changes the denoiser: run `bonds.py` on
+  both arms before removing structures. The arm's C–N bond length SD must be at most 1.1 times the baseline's, or R18 misses whatever DockQ says.
+  A pass applies to Chai-1 with `--fp8 --approx=2` on Hopper alone.
 
 ## Report
 
