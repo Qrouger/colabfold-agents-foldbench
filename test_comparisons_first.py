@@ -19,10 +19,14 @@ def ost_evaluation(args):
     out = f'{detail}/{row["pdb_id"]}_{row["seed"]}_{row["sample"]}_{mode}_ost.json'
     if os.path.exists(out):
         return "exist"
+    if os.environ.get("NO_OUTPUT") == row["pdb_id"]:      # (OpenStructure failed: no file, so evaluate.py tries it again)
+        return None
     with open(os.path.join(os.path.dirname(detail), "runs.txt"), "a") as f:
         f.write(os.path.basename(out) + "\\n")
     json.dump({"made": True}, open(out, "w"))
 def eval_by_ost(target_df, target_type, evaluation_dir, ground_truth_dir, max_workers=64):
+    with open(os.path.join(evaluation_dir, "workers.txt"), "a") as f:
+        f.write(f"{max_workers}\\n")
     detail = os.path.join(evaluation_dir, "detail")
     os.makedirs(detail, exist_ok=True)
     mode = "ligand" if target_type == "interface_protein_ligand" else "structure"
@@ -93,6 +97,18 @@ class ComparisonsFirstTests(unittest.TestCase):
                     self.assertEqual(len(made), 4)
                 else:
                     self.assertEqual(len(made), 4)                 # (the stand-in's own loop is serial, so it repeats none either)
+                # (evaluate.py's own pass, which retries what has no output, runs under the same cap as the first pass)
+                self.assertEqual(set((ev / "run" / "workers.txt").read_text().split()), {"4"})
+                (ev / "run" / "workers.txt").unlink()
+
+            # A comparison that makes no file is counted as attempted, not made.
+            for f in (ev / "run" / "detail").glob("*"):
+                f.unlink()
+            r = subprocess.run(cmd, cwd=fb, capture_output=True, text=True,
+                               env={**os.environ, "FOLDBENCH_WORKERS": "2", "NO_OUTPUT": "B"})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("comparisons made first: 2 of 4 (0 made before, 4 attempted, 2 without output", r.stdout)
+            self.assertEqual(set((ev / "run" / "workers.txt").read_text().split()), {"2"})
 
 
 if __name__ == "__main__":

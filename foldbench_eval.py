@@ -116,14 +116,24 @@ def comparisons_first(ost, workers):
             return os.path.getsize(job[0]["prediction_path"])
         except (OSError, TypeError, ValueError):
             return 0
-    todo = sorted((j for out, j in jobs.items() if not os.path.exists(out)), key=size, reverse=True)
+    todo = sorted(((out, j) for out, j in jobs.items() if not os.path.exists(out)), key=lambda oj: size(oj[1]), reverse=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        for f in [pool.submit(ost.ost_evaluation, j) for j in todo]:
+        for f in [pool.submit(ost.ost_evaluation, j) for _, j in todo]:
             try:
                 f.result()
             except Exception:      # (evaluate.py meets the same input next and reports it its own way)
                 pass
-    print(f"comparisons made first: {len(todo)} of {len(jobs)} ({len(jobs) - len(todo)} made before)", flush=True)
+    made = sum(os.path.exists(out) for out, _ in todo)
+    print(f"comparisons made first: {made} of {len(jobs)} ({len(jobs) - len(todo)} made before, {len(todo)} attempted, "
+          f"{len(todo) - made} without output: evaluate.py tries those again)", flush=True)
+
+
+def capped(fn, workers):
+    """FoldBench's eval_by_ost or eval_by_dockqv2 with FOLDBENCH_WORKERS (or one per CPU) as its pool size, in place of its own
+    default of 64 or 32: a comparison the first pass could not make is tried again there, and every one of those at once."""
+    def call(target_df, target_type, evaluation_dir, ground_truth_dir, max_workers=None):
+        return fn(target_df, target_type, evaluation_dir, ground_truth_dir, max_workers=workers)
+    return call
 
 
 if __name__ == "__main__":
@@ -139,4 +149,7 @@ if __name__ == "__main__":
     if os.environ.get("FOLDBENCH_COMPARISONS_FIRST", "1") != "0" and callable(getattr(ost, "ost_evaluation", None)) \
             and callable(getattr(evaluation, "eval_by_ost", None)) and callable(getattr(evaluation, "eval_by_dockqv2", None)):
         comparisons_first(ost, workers)
+    if callable(getattr(evaluation, "eval_by_ost", None)) and callable(getattr(evaluation, "eval_by_dockqv2", None)):
+        evaluation.eval_by_ost = capped(evaluation.eval_by_ost, workers)
+        evaluation.eval_by_dockqv2 = capped(evaluation.eval_by_dockqv2, workers)
     runpy.run_path("evaluate.py", run_name="__main__")
