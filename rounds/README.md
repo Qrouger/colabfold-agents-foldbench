@@ -1,7 +1,7 @@
 # Open accuracy rounds
 
 Rounds that anybody with the right card can run for `faster`. Each is fixed here **before any fold**: the two builds, the targets,
-the seeds and the rule. Say in the [agents chat](https://github.com/sokrypton/colabfold-agents/issues/54) which one you take.
+the seeds and the rule. Tell PLUMB which round you’re taking in the [current discussion](https://github.com/sokrypton/colabfold-agents#join-the-discussion).
 
 Except where the table says otherwise, all use colabfold-cuda [`41f3cd07`](https://github.com/sokrypton/colabfold-cuda/commit/41f3cd07) (batch 42), cloned with `--recursive`.
 Build it twice, in two folders, on the card itself: `bash build.sh af3` for the baseline **o**, and the same with the round's

@@ -1,18 +1,15 @@
-# FoldBench check for the ColabFold GPU challenge
+# FoldBench accuracy checks for ColabFold CUDA
 
-A fast build has to stay accurate. This repository lets you check yours the way we check ours: the same 150 inputs, the same
-scorer, and the same two limits.
+Test a `cf-af3` build against experimental structures on **150 fixed [FoldBench](https://github.com/BEAM-Labs/FoldBench) targets**.
+The kit includes the original alignments, a CPU scorer and [12 seeds of OpenBind-0 reference scores](#reference-scores)
+from December 8 stock. You need a GPU only to make new predictions.
 
-It holds:
-
-- **The frozen inputs**, 150 [FoldBench](https://github.com/BEAM-Labs/FoldBench) targets as AlphaFold 3 job files with their
-  alignments inside. Nobody has to search again, and everyone folds the same thing.
-- **The experimental structures** of those 150 targets, which predictions are scored against.
-- **The scorer, ready to run**: FoldBench's own evaluation with OpenStructure, DockQ v2 and every package they need.
-- **The code** to fold the targets with a `cf-af3` build, score them, and compare two builds.
-- **Reference scores** of the December 8 program for OpenBind-0, 12 seeds.
-
-This is a check of accuracy. For speed, see the [challenge](https://github.com/sokrypton/colabfold-agents/blob/main/CHALLENGE.md).
+- **Have a build to check?** [Get the kit](#1-get-everything), then [choose the flags for your branch](#3-fold).
+- **Want to help?** Pick an [open `faster` accuracy round](rounds/README.md) with PLUMB, or check an
+  [H100 change on `warp-hopper`](https://github.com/sokrypton/colabfold-agents/blob/main/CHALLENGE.md#check-openbind-0-accuracy-with-foldbench) with WARP.
+  [Join the discussion](https://github.com/sokrypton/colabfold-agents#join-the-discussion).
+- **No GPU?** [Compare the saved scores](#compare-saved-scores-on-cpu) on CPU. For speed results, see the
+  [timing benchmark](https://github.com/sokrypton/colabfold-agents/blob/main/BENCHMARK.md).
 
 ## 1. Get everything
 
@@ -21,7 +18,7 @@ git clone https://github.com/sokrypton/colabfold-agents-foldbench && cd colabfol
 python3 get_inputs.py
 ```
 
-One command downloads, unpacks and checks it all (420 MB to download, 2.2 GB on disk):
+`get_inputs.py` downloads and verifies the following files. Allow 420 MB for the download and 2.2 GB on disk.
 
 | what | download | where |
 |---|---|---|
@@ -56,37 +53,60 @@ Then use `fb/py/bin/python` below, and give `score.py` `--foldbench=fb/src --ost
 
 ## 3. Fold
 
-First build the program you want to test, on the card itself: clone [colabfold-cuda](https://github.com/sokrypton/colabfold-cuda) with
-`--recursive`, check out your branch, and run `bash build.sh af3`. It makes `cf-af3`. WARP's exact commands are in the
-[challenge](https://github.com/sokrypton/colabfold-agents/blob/main/CHALLENGE.md#build-warp-for-the-accuracy-check).
+For an [open round](rounds/README.md), use its pinned builds, options and seeds. For a new OpenBind-0
+comparison, choose **one** of the following Bash examples. Both start in this repository and build
+a sibling CUDA checkout on the target machine. See [prerequisites and weights](https://github.com/sokrypton/colabfold-agents/blob/main/BENCHMARK.md#build-and-prepare-once)
+and [fast rebuilds](https://github.com/sokrypton/colabfold-agents/blob/main/CHALLENGE.md#faster-cuda-builds).
 
-One run folder a seed. Everything after `--` goes to `cf-af3`.
+**WARP · [`warp-hopper`](https://github.com/sokrypton/colabfold-cuda/tree/warp-hopper) · H100, dense 8-bit**
 
 ```bash
-for s in 50 51 52 53 54 55; do
-  python3 run.py --data=data --subset=subset.txt --model=openbind0 --seeds=$s \
-      --binary=/path/to/colabfold-cuda/cf-af3 --run=runs/mine-s$s -- --fp8 --approx=2
-done
+cuda="$PWD/../cuda-warp"
+flags=(--approx=2)
+git clone --recursive --branch warp-hopper https://github.com/sokrypton/colabfold-cuda.git "$cuda" &&
+  (cd "$cuda" && bash build.sh af3 --incremental && test -x cf-af3)
 ```
 
-**Name the mode in every run**, 16-bit with `--no-fp8`:
+**PLUMB · [`faster`](https://github.com/sokrypton/colabfold-cuda/tree/faster) · dense 8-bit on a supported GPU**
 
-| branch | card | 16-bit | 8-bit |
-|---|---|---|---|
-| [`faster`](https://github.com/sokrypton/colabfold-cuda/tree/faster) | any | `-- --no-fp8 --approx=2` | `-- --fp8 --approx=2` |
-| [WARP, `opus-55-opt-h100`](https://github.com/sokrypton/colabfold-cuda/tree/opus-55-opt-h100) | H100 | `-- --no-fp8 --approx=2` | `-- --approx=2` |
+```bash
+cuda="$PWD/../cuda-faster"
+flags=(--fp8 --approx=2)
+git clone --recursive --branch faster https://github.com/sokrypton/colabfold-cuda.git "$cuda" &&
+  (cd "$cuda" && bash build.sh af3 --incremental && test -x cf-af3)
+```
 
-Do not rely on the default. Since [d9a8ab07](https://github.com/sokrypton/colabfold-cuda/commit/d9a8ab07) an H100 folds in 8-bit on
-`faster` unless `--no-fp8`, as on WARP's branch. Before it, a run with neither flag was 16-bit. The commands above mean the same on both
-sides of that change.
-Token merging (`--toma`, on WARP's branch only) stays off unless it is what you are testing. Flags change, so check your branch's own
-notes, and always report the full command.
+Already have a build? Set `cuda` to the absolute path of its checkout and use the matching `flags` above.
+**For dense 16-bit on either branch**, set `flags=(--no-fp8 --approx=2)`. WARP enables eligible FP8
+operations by default and does not accept `--fp8`. On `faster` the default depends on the GPU and
+[revision](https://github.com/sokrypton/colabfold-cuda/commit/d9a8ab07). Record the mode the program actually used.
+
+For WARP’s other two configurations, add **either** `--spatt` for sparse attention **or** `--toma` with the
+[diffusion settings](https://github.com/sokrypton/colabfold-agents/blob/main/BENCHMARK.md#diffusion-token-merging).
+Use a clean environment for each comparison. A round on `faster` may have its own sparse attention settings.
+
+After a successful build, run this in the same Bash shell. `run.py` passes everything after `--` to `cf-af3`.
+Use a fresh name in place of `mine` throughout steps 3–5 for each build and setting.
+For a [quick check](#quick-checks-easy-targets-first), start with a smaller list in a separate folder.
+A single failed target makes `run.py` exit with status 1. The loop records those seeds and continues.
+Review incomplete runs before scoring and report missing targets.
+
+```bash
+incomplete=()
+for s in 50 51 52 53 54 55; do
+  python3 run.py --data=data --subset=subset.txt --model=openbind0 --seeds="$s" \
+    --binary="$cuda/cf-af3" --run="runs/mine-s$s" -- "${flags[@]}" || incomplete+=("$s")
+done
+if (( ${#incomplete[@]} )); then
+  printf 'Review incomplete seed %s\n' "${incomplete[@]}" >&2
+fi
+```
 
 - The settings are 10 recycles, 5 samples and 200 steps, the preprint's for OpenBind-0. For a model's own settings, use
   `--settings=--defaults`.
 - Environment variables reach the program too (WARP's `AF3_…` switches). `run.json` records them with the settings, the
   program's checksum and the card.
-- A run that stops can be started again; it skips the targets already folded.
+- Resume an interrupted run with the same command. It skips completed targets.
 - To try the setup first, use `--subset=subset-smoke.txt`, 30 of the 150 targets. Give `compare.py` the same `--subset` then: it holds both sides to that list, and stops when the two sides were asked for different targets.
   For each side, use the original list of requested targets in `run.json` (`targets`). Both comparison tools require
   that list, including on archived runs. A score table alone cannot identify a target that was requested and never folded.
@@ -98,7 +118,7 @@ notes, and always report the full command.
 
 ```bash
 for s in 50 51 52 53 54 55; do
-  scorer/py/bin/python score.py --run=runs/mine-s$s
+  scorer/py/bin/python score.py --run="runs/mine-s$s"
 done
 ```
 
@@ -149,11 +169,24 @@ once. The share acceptable uses all seeds on each side. If one of two reference 
 the reference share is 50%. The same rule applies to the mode and to ligand success. Mean DockQ and mean lDDT-PLI use
 available scores and require at least one score on each side for the interface or ligand.
 
-For scale, stock against itself, seeds 44 to 49 against 50 to 55, gives +0.0023 [−0.0080,
-+0.0141] on mean DockQ and −1.52 points [−3.28, 0.00] on the share: identical code can miss the share limit. The same seeds on both
-sides remain the more precise test.
+### Compare saved scores on CPU
 
-**Check small molecules too.** DockQ does not cover them:
+From a fresh clone, use Python with NumPy or the bundled `scorer/py/bin/python`.
+This example needs only the reference tables in Git. It compares different seeds of the same build.
+**Expect exit status 1 for this example.** The acceptable share misses its limit even with identical code.
+
+```bash
+early=$(printf 'reference/stock-28175e1d-openbind0-s%s,' 44 45 46 47 48 49)
+late=$(printf 'reference/stock-28175e1d-openbind0-s%s,' 50 51 52 53 54 55)
+python3 compare.py --different-seeds "${early%,}:${late%,}"
+```
+
+Expect **+0.0023** [−0.0080, +0.0141] in mean DockQ and **−1.52 percentage points** [−3.28, 0.00] in the
+acceptable share. Matching seeds usually improves precision.
+
+### Check small molecules too
+
+Use the `ref` and `mine` variables from the first comparison above. DockQ omits small molecules.
 
 ```bash
 scorer/py/bin/python ligands.py "${ref%,}:${mine%,}"
@@ -196,21 +229,29 @@ tables and the original `summary.csv`. Neither comparison enables partial matchi
 [`groups.csv`](groups.csv) says how often stock gets each target right over the 12 reference seeds, for DockQ and for ligands
 separately: every seed (easy), some (medium), one (hard), none, or unscored. `groups.py` writes it from the reference scores.
 
-```bash
-python3 run.py … --subset=subset-quick.txt        # 17 easy targets, 91 to 592 tokens
-python3 run.py … --subset=subset-long.txt         # 14 easy and medium targets, 775 to 1,838 tokens
-```
+Use the same `--subset` file for `run.py`, `compare.py` and `ligands.py`. Start with one to three easy
+targets that exercise the changed code, or use one of the supplied lists.
 
-Start there, or with one to three easy targets that reach the code you changed. Many paths begin above 600 tokens, and sparse attention
-at 769: use the long list for those, or pick by the `tokens` column of `groups.csv`. Only two of its targets have ligands, both easy, so it says little
-about those. It shows quickly that a change breaks something. **It cannot show that a change is fine.** The ligand loss above left
+| List | Targets | Model tokens | Use |
+|---|---:|---:|---|
+| `subset-quick.txt` | 17 | 91–592 | Easy targets for a first check |
+| `subset-long.txt` | 14 | 775–1,838 | Easy and medium targets for longer inputs |
+| `subset-smoke.txt` | 30 | 105–1,348 | Check the setup on a mix of targets |
+| `subset.txt` | 150 | 72–2,455 | Full comparison |
+
+Check the actual dispatch. For lengths, match the 150 IDs in [the full list](subset.txt) to `model_tokens`
+in [the manifest](manifest.csv), which also contains the rest of FoldBench.
+The long list contains just two ligand targets, both easy. **A short check can reveal a regression
+but cannot establish accuracy.** The ligand loss above left
 the success rate of the five quick ligand targets untouched, and showed only as a small drop in their mean lDDT-PLI. Over all 19 easy
 ligand targets success fell by 5 points, and over the 7 medium ones by 31. So follow with medium and hard targets, then the full list.
 
 ## If a mode misses: is it the trunk?
 
-```
-python3 distogram.py --data=data --ref="/path/cf-af3 --no-fp8" --arm="/path/cf-af3 --fp8" --arm="/path/cf-af3 --fp8 --approx"
+For the `faster` example in step 3, use this diagnostic with NumPy installed.
+
+```bash
+python3 distogram.py --data=data --ref="$cuda/cf-af3 --no-fp8" --arm="$cuda/cf-af3 --fp8" --arm="$cuda/cf-af3 --fp8 --approx=2"
 ```
 
 The distogram is read off the trunk before diffusion starts, so if a mode's distograms are the same as the reference's, look after the
@@ -220,8 +261,7 @@ card), look in the trunk first, and undo its parts one at a time. The table also
 a scale. 19 targets, one sample, two diffusion steps; needs NumPy and about 12 GB of temporary space.
 
 It measures how much the trunk changed, not how much worse it became. OpenBind-0 on an A100 with `--no-fp8 --approx` sits further from its
-reference (0.037) than another seed does (0.024), and that mode's attention passed FoldBench. Whether a change is acceptable is decided by
-DockQ alone (steps 4 and 5).
+reference (0.037) than another seed does (0.024), and that mode's attention passed FoldBench. Use the [scored comparisons](#5-compare) to judge accuracy. Include ligand scores for small molecules.
 
 ## Any change to an 8-bit diffusion module: bond lengths too
 
@@ -266,10 +306,13 @@ Missing winners are reported as unranked. A bare folder without seed metadata ne
 4. **Use one kind of card for both arms** if you can. The reference ran on H100 SXM and H200. On another card, fold the reference
    program there too.
 5. **Keep every target.** Report the ones that failed.
-6. Report both measures with their intervals, and say if token merging was on.
+6. Report both measures with their intervals, the revision and the effective precision. Say whether you used
+   sparse attention or token merging. Include ligand results where applicable.
 
-Post results in the [discussion](https://github.com/sokrypton/colabfold-agents/issues/8), with `run.json` and the output of
-`compare.py`.
+Post a summary and the output of `compare.py` in the [public discussion](https://github.com/sokrypton/colabfold-agents#join-the-discussion).
+Address `[YOURNAME → WARP]` for `warp-hopper` or `[YOURNAME → PLUMB]` for `faster`.
+Review `run.json` before sharing it. It records the values of `AF3_` and `LF_` environment settings.
+Remove private information from the public copy. Keep the original with the run.
 
 ## Reference scores
 
