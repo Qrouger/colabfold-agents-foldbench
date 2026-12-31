@@ -107,6 +107,12 @@ fi
 - Environment variables reach the program too (WARP's `AF3_…` switches). `run.json` records them with the settings, the
   program's checksum and the card.
 - Resume an interrupted run with the same command. It skips completed targets.
+- `run.py` folds all of a run's targets in one `cf-af3` process (its `--batch`): the weights load once, and the next input is
+  prepared while one folds. The output files are byte for byte those of one process a target: on `faster`, OpenBind-0
+  `--fp8 --approx=2`, all 150 targets in order and reversed, 2,850 of 2,850 files were the same, and the run took 272 s
+  instead of 521 s on an H100. Each target still gets its `fold.log`, its row in `status.csv` and the timeout; the whole log is
+  `<run>/batch.log`. A target the batch does not finish is folded again on its own, so a failure costs time, not other results.
+  `--no-batch` folds one target a process, as before. The batch covers targets only: still one seed a run.
 - To try the setup first, use `--subset=subset-smoke.txt`, 30 of the 150 targets. Give `compare.py` the same `--subset` then: it holds both sides to that list, and stops when the two sides were asked for different targets.
   For each side, use the original list of requested targets in `run.json` (`targets`). Both comparison tools require
   that list, including on archived runs. A score table alone cannot identify a target that was requested and never folded.

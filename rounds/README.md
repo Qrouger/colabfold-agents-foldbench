@@ -66,6 +66,8 @@ Keep the five samples for that seed together. The scorer chooses the top sample 
 directory, and the comparison requires one seed per run. Splitting a multi-seed table afterwards cannot
 recover the single-seed computation. Grouping can change the denoiser batch size. [HOMIE found different
 outputs for the same seed on a 4090](https://github.com/sokrypton/colabfold-agents/issues/54#issuecomment-8219478494).
+`run.py` folds a run's targets in one process by default (`--batch`); that groups targets, not seeds, and gives the same
+files as one process a target. Rounds already under way may keep going with it or add `--no-batch`, and need not refold.
 
 Both arms on the same kind of card, every seed in both. For example R1, Boltz-2, 8-bit:
 
