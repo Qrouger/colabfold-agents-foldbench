@@ -85,6 +85,27 @@ def detail_matches_sample(filename, pdb_id, target_key, raw_prefixes):
         return False
 
 
+# Written into post-sha256.json by a kit that removes every spelling of a refolded sample's details (pandas can write 42.0_0.0
+# for 42_0). A cache without it came from an older kit, which removed only the integer spelling: a float-spelled detail can
+# then be older than the prediction its digest vouches for, so such details are dropped once before the cache is trusted.
+ALIASES_CHECKED = "(kit) detail aliases checked"
+
+
+def remove_details(detail_dir, pdb_id, raw_seed, raw_sample, seed, sample, keep_integer=False):
+    """Remove the sample's cached FoldBench detail JSONs; with keep_integer, only the spellings other than {pdb_id}_{seed}_{sample}_."""
+    if not os.path.isdir(detail_dir):
+        return
+    integer = f"{pdb_id}_{seed}_{sample}_"
+    prefixes = {f"{pdb_id}_{raw_seed}_{raw_sample}_", integer}
+    for fn in os.listdir(detail_dir):
+        if keep_integer and fn.startswith(integer):
+            continue
+        if detail_matches_sample(fn, pdb_id, (seed, sample), prefixes):
+            path = os.path.join(detail_dir, fn)
+            if os.path.isfile(path):
+                os.remove(path)
+
+
 def stage_prediction(src, dst, previous, current):
     name = os.path.basename(dst)
     source = digest(src)
@@ -201,7 +222,8 @@ try:
         previous = json.load(f)
 except FileNotFoundError:
     previous = {}
-current = {}
+current = {ALIASES_CHECKED: True}
+aliases_checked = previous.get(ALIASES_CHECKED) is True
 refs = []
 stage = []      # (staged below, all at once)
 for pdb_id in targets:
@@ -260,14 +282,10 @@ detail_dir = os.path.join(ev, NAME, "detail")
 for (pdb_id, raw_seed, raw_sample, seed, sample, src, dst), (staged, entry) in zip(stage, staged_all):
     current.update(entry)
     if staged:
-        if os.path.isdir(detail_dir):
-            prefixes = {f"{pdb_id}_{raw_seed}_{raw_sample}_", f"{pdb_id}_{seed}_{sample}_"}
-            for fn in os.listdir(detail_dir):
-                if detail_matches_sample(fn, pdb_id, (seed, sample), prefixes):
-                    path = os.path.join(detail_dir, fn)
-                    if os.path.isfile(path):
-                        os.remove(path)
+        remove_details(detail_dir, pdb_id, raw_seed, raw_sample, seed, sample)
         os.replace(staged, dst)  # Publish only after removing the old details.
+    elif not aliases_checked:
+        remove_details(detail_dir, pdb_id, raw_seed, raw_sample, seed, sample, keep_integer=True)
 with open(cache + ".part", "w") as f:
     json.dump(current, f)
 os.replace(cache + ".part", cache)
