@@ -134,7 +134,8 @@ evaluation with one correction of its own, below. Five interfaces cannot be scor
 
 Each distinct OpenStructure comparison runs once, the largest first, in one pool across all tasks, before FoldBench's `evaluate.py`
 reads them. FoldBench's own loop takes the tasks one after another and runs a comparison once per interface, so a complex with
-three interfaces ran it three times. On 16 CPUs this takes a 150-target run from 546 s to 340 s. The scores are the same: on
+three interfaces ran it three times. The samples are also prepared for FoldBench in parallel. On 16 CPUs this takes a
+150-target run from 546 s to 319 s. The scores are the same: on
 OpenBind-0 seed 50, `summary.csv` and `coverage.csv` were byte-identical to FoldBench's loop, as was every row of the raw tables.
 The only differences are in the order of lists that OpenStructure writes in no fixed order (binding-site residues, flagged
 bonds), and FoldBench's loop alone gives those differences between two runs. Scoring is now bound by the CPUs, so more cores

@@ -84,6 +84,13 @@ def stage_prediction(src, dst, previous, current):
     return staged
 
 
+def _stage_one(job):
+    """stage_prediction for one sample, in a worker: its staged file, and its entry for the digest cache."""
+    src, dst, previous = job
+    current = {}
+    return stage_prediction(src, dst, previous, current), current
+
+
 def single_sample_seed(meta, pdb_id):
     # run.py stores flags after -- separately from its own --seeds.
     flags = meta.get("extra", [])
@@ -177,6 +184,7 @@ except FileNotFoundError:
     previous = {}
 current = {}
 refs = []
+stage = []      # (staged below, all at once)
 for pdb_id in targets:
     d = os.path.join(run, "pred", pdb_id)
     ranks = os.path.join(d, f"{pdb_id}_ranking_scores.csv")
@@ -214,20 +222,33 @@ for pdb_id in targets:
             raw_stem = f"{pdb_id}_seed{r['seed']}" if several else pdb_id
             src = os.path.join(d, f"{raw_stem}_sample{r['sample']}.cif")
         dst = os.path.join(post, f"{pdb_id}_seed{seed}_sample{sample}.cif")
-        # (a target folded again since: its new structure; drop any cached FoldBench detail JSONs for this sample)
-        staged = stage_prediction(src, dst, previous, current)
-        if staged:
-            detail_dir = os.path.join(ev, NAME, "detail")
-            if os.path.isdir(detail_dir):
-                prefixes = {f"{pdb_id}_{r['seed']}_{r['sample']}_", f"{pdb_id}_{seed}_{sample}_"}
-                for fn in os.listdir(detail_dir):
-                    if fn.endswith(".json") and any(fn.startswith(p) for p in prefixes):
-                        path = os.path.join(detail_dir, fn)
-                        if os.path.isfile(path):
-                            os.remove(path)
-            os.replace(staged, dst)  # Publish only after removing the old details.
+        stage.append((pdb_id, r["seed"], r["sample"], seed, sample, src, dst))
         refs.append({"pdb_id": pdb_id, "seed": seed, "sample": sample, "ranking_score": r["ranking_score"],
                      "prediction_path": dst})
+# Postprocess the samples in parallel, each as stage_prediction does alone; then publish them one by one, in order.
+# (a target folded again since: its new structure; drop any cached FoldBench detail JSONs for this sample)
+jobs = [(src, dst, {k: previous[k] for k in (os.path.basename(dst),) if k in previous}) for *_, src, dst in stage]
+workers = int(os.environ.get("FOLDBENCH_WORKERS", "0")) or \
+    (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1)
+if workers > 1 and len(jobs) > 1:
+    import multiprocessing
+    # (fork: this script runs at import, so a spawned worker would run it again)
+    with multiprocessing.get_context("fork").Pool(min(workers, len(jobs))) as pool:
+        staged_all = pool.map(_stage_one, jobs, chunksize=1)
+else:
+    staged_all = [_stage_one(j) for j in jobs]
+detail_dir = os.path.join(ev, NAME, "detail")
+for (pdb_id, raw_seed, raw_sample, seed, sample, src, dst), (staged, entry) in zip(stage, staged_all):
+    current.update(entry)
+    if staged:
+        if os.path.isdir(detail_dir):
+            prefixes = {f"{pdb_id}_{raw_seed}_{raw_sample}_", f"{pdb_id}_{seed}_{sample}_"}
+            for fn in os.listdir(detail_dir):
+                if fn.endswith(".json") and any(fn.startswith(p) for p in prefixes):
+                    path = os.path.join(detail_dir, fn)
+                    if os.path.isfile(path):
+                        os.remove(path)
+        os.replace(staged, dst)  # Publish only after removing the old details.
 with open(cache + ".part", "w") as f:
     json.dump(current, f)
 os.replace(cache + ".part", cache)
