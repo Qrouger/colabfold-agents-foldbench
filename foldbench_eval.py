@@ -83,6 +83,49 @@ def get_structure_value(output_path, native_chain_id_1, native_chain_id_2):
     return dockq, irmsd, lrmsd, len(data["dockq"]), data["lddt"], data["tm_score"], data["oligo_gdtts"], data["rmsd"]
 
 
+def comparisons_first(ost, workers):
+    """Make every OpenStructure comparison evaluate.py will ask for, each once, before it runs.
+
+    evaluate.py takes the target types one after another, each in its own pool, and submits a comparison for every interface of
+    every sample: a complex with three interfaces runs the same comparison three times at once, into the same file, and each type
+    waits for its slowest target before the next starts. Here evaluate.py runs first with a stand-in for eval_by_ost that only
+    collects what it would be given (the same rows, so the same file names); each distinct comparison then runs once, the largest
+    first, in one pool, through FoldBench's own ost_evaluation (the same command). evaluate.py itself then runs as before and finds
+    them made: ost_evaluation skips a comparison whose file exists, as it does for a run scored before."""
+    import concurrent.futures
+    import evaluation      # (the package: its eval_by_ost and eval_by_dockqv2 are the functions evaluate.py imports)
+    real = evaluation.eval_by_ost, evaluation.eval_by_dockqv2
+    jobs = {}
+
+    def collect(target_df, target_type, evaluation_dir, ground_truth_dir, max_workers=64):
+        detail = os.path.join(evaluation_dir, "detail")
+        os.makedirs(detail, exist_ok=True)
+        mode = "ligand" if target_type == "interface_protein_ligand" else "structure"      # (eval_by_ost's own choice)
+        for _, row in target_df.iterrows():
+            out = f'{detail}/{row["pdb_id"]}_{row["seed"]}_{row["sample"]}_{mode}_ost.json'
+            jobs.setdefault(out, (row, ground_truth_dir, detail, mode))
+
+    evaluation.eval_by_ost, evaluation.eval_by_dockqv2 = collect, lambda *a, **k: None
+    try:
+        runpy.run_path("evaluate.py", run_name="__main__")
+    finally:
+        evaluation.eval_by_ost, evaluation.eval_by_dockqv2 = real
+
+    def size(job):
+        try:
+            return os.path.getsize(job[0]["prediction_path"])
+        except (OSError, TypeError, ValueError):
+            return 0
+    todo = sorted((j for out, j in jobs.items() if not os.path.exists(out)), key=size, reverse=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for f in [pool.submit(ost.ost_evaluation, j) for j in todo]:
+            try:
+                f.result()
+            except Exception:      # (evaluate.py meets the same input next and reports it its own way)
+                pass
+    print(f"comparisons made first: {len(todo)} of {len(jobs)} ({len(jobs) - len(todo)} made before)", flush=True)
+
+
 if __name__ == "__main__":
     sys.path[0] = os.getcwd()
     ost = importlib.import_module("evaluation.eval_by_ost")      # (the module: the package names a function the same)
@@ -90,4 +133,10 @@ if __name__ == "__main__":
         sys.exit("evaluation/eval_by_ost.py has no get_structure_value: not the FoldBench this kit was made for")
     ost.get_structure_value = get_structure_value
     sys.argv = ["evaluate.py", *sys.argv[1:]]
+    workers = int(os.environ.get("FOLDBENCH_WORKERS", "0")) or \
+        (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1)
+    evaluation = sys.modules.get("evaluation")
+    if os.environ.get("FOLDBENCH_COMPARISONS_FIRST", "1") != "0" and callable(getattr(ost, "ost_evaluation", None)) \
+            and callable(getattr(evaluation, "eval_by_ost", None)) and callable(getattr(evaluation, "eval_by_dockqv2", None)):
+        comparisons_first(ost, workers)
     runpy.run_path("evaluate.py", run_name="__main__")

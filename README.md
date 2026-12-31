@@ -132,6 +132,15 @@ It writes `summary.csv` (success rate per task) and `coverage.csv` (how many int
 evaluation with one correction of its own, below. Five interfaces cannot be scored even with the crystal itself (two each in 7uyn and 8f60, one in
 8ork); they count for nobody.
 
+Each distinct OpenStructure comparison runs once, the largest first, in one pool across all tasks, before FoldBench's `evaluate.py`
+reads them. FoldBench's own loop takes the tasks one after another and runs a comparison once per interface, so a complex with
+three interfaces ran it three times. On 16 CPUs this takes a 150-target run from 546 s to 340 s. The scores are the same: on
+OpenBind-0 seed 50, `summary.csv` and `coverage.csv` were byte-identical to FoldBench's loop, as was every row of the raw tables.
+The only differences are in the order of lists that OpenStructure writes in no fixed order (binding-site residues, flagged
+bonds), and FoldBench's loop alone gives those differences between two runs. Scoring is now bound by the CPUs, so more cores
+make it faster. `FOLDBENCH_WORKERS=N` caps how many comparisons run at once (the default is one per CPU) if memory is tight;
+`FOLDBENCH_COMPARISONS_FIRST=0` uses FoldBench's loop alone.
+
 > **Scored something before December 28, 18:22 UTC? Pull this repository and run `score.py` on it again.** It reuses the finished
 > comparisons and folds nothing. FoldBench at the commit we use could give an interface the DockQ of another one in the same complex.
 > FoldBench [corrected that](https://github.com/BEAM-Labs/FoldBench/commit/9eb9e9a19ee8a970f7961402d5077cb0009268e0) on December 7, and
