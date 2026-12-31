@@ -283,6 +283,11 @@ for task in TASKS:
         if os.path.isfile(stale):
             os.remove(stale)
 env = {**os.environ, "PATH": ost + os.pathsep + os.environ.get("PATH", "")}
+# One BLAS thread a comparison. OpenStructure's OpenBLAS otherwise starts a thread for every CPU and spins them: about 7 s of
+# CPU at each start, against 0.45 s, for every one of the run's comparisons (765 for 150 targets). The scores are the same
+# (OpenBind-0 seed 50: every value of every table and comparison) and the whole score takes a third of the time.
+for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):
+    env.setdefault(k, "1")
 py = os.path.join(ost, "python")
 r = subprocess.run([py, os.path.join(HERE, "foldbench_eval.py"), "--targets_dir", tdir, "--evaluation_dir", ev, "--algorithm_name", NAME,
                     "--ground_truth_dir", os.path.abspath(args.truth), "--targets", *present],
