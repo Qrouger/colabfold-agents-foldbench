@@ -135,18 +135,24 @@ memory stays that of one fold and one scorer. On an H100 with 16 CPUs a 150-targ
 18 for folding and then scoring before these changes.
 
 ```bash
-incomplete=(); scoring=
+incomplete=(); unscored=(); scoring=
 for s in 50 51 52 53 54 55; do
   python3 run.py --data=data --subset=subset.txt --model=openbind0 --seeds="$s" \
     --binary="$cuda/cf-af3" --run="runs/mine-s$s" -- "${flags[@]}" || incomplete+=("$s")
-  [ -n "$scoring" ] && wait "$scoring"
+  if [ -n "$scoring" ]; then
+    wait "$scoring" || unscored+=("$scoring_seed")
+  fi
   scorer/py/bin/python score.py --run="runs/mine-s$s" > "runs/mine-s$s.score.log" 2>&1 &
-  scoring=$!
+  scoring=$!; scoring_seed=$s
 done
-wait "$scoring" && echo "all scored (see runs/mine-s*.score.log)"
+wait "$scoring" || unscored+=("$scoring_seed")
 if (( ${#incomplete[@]} )); then
   printf 'Review incomplete seed %s; after folding its missing targets, score it again\n' "${incomplete[@]}" >&2
 fi
+if (( ${#unscored[@]} )); then
+  printf 'Scoring failed. See runs/mine-s%s.score.log\n' "${unscored[@]}" >&2
+fi
+(( ${#incomplete[@]} + ${#unscored[@]} == 0 )) && echo "all scored (see runs/mine-s*.score.log)"
 ```
 
 A seed scored before all its targets folded is scored again by running `score.py` once more after the rest fold: it reuses
