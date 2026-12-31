@@ -12,19 +12,22 @@ Pool individual bonds across seeds, including the variation between run means. C
 Without --pool, each argument is a run folder of run.py (or a .tgz of one, or any folder of .cif files). For the three backbone bonds it prints the mean
 length, its standard deviation (SD) and how many are off by more than 0.15 A. Broken bonds are counted but left out of the mean and the SD,
 so that one bad loop does not hide a small change of all the others. Count a named sample once, including when cf-af3 also writes
-the winning sample under the target name. Skip score.py's evaluation copies in eval/post.
+the winning sample under the target name. Exclude targets marked unsuccessful in run.py's status.csv. Skip score.py's evaluation copies in eval/post.
 
 Compare folds of the same targets, seeds and settings only. Low-precision arithmetic in the diffusion module can widen the SD while mean
 DockQ stays level: rounding in the last, low-noise steps moves atoms by a few hundredths of an angstrom.
 """
 import csv
 import hashlib
+import io
 import math
 import os
 import posixpath
 import re
 import sys
 import tarfile
+from collections import Counter, defaultdict
+from pathlib import Path, PurePosixPath
 
 IDEAL = {"C-N": 1.329, "N-CA": 1.458, "CA-C": 1.525}      # Engh and Huber
 LIMIT = 0.15
@@ -81,22 +84,25 @@ def _is_eval_cif(name):
 
 def files(path):
     if os.path.isdir(path):
-        pred = os.path.join(path, "pred")
-        root = pred if os.path.isdir(pred) else path
+        root = Path(path)
+        if (root / "pred").is_dir():
+            if (root / "status.csv").is_file():
+                yield Path("status.csv"), (root / "status.csv").read_bytes()
+            root /= "pred"
         for d, _, names in sorted(os.walk(root)):
             for n in sorted(names):
-                if n.endswith(".cif"):
-                    rel = os.path.relpath(os.path.join(d, n), root)
-                    if _is_eval_cif(rel):
-                        continue
-                    with open(os.path.join(d, n), "rb") as f:
-                        yield d, f.read()
+                if n.endswith(".cif") or n == "status.csv":
+                    fn = Path(d, n)
+                    rel = fn.relative_to(path)
+                    if not _is_eval_cif(str(rel)):
+                        yield rel, fn.read_bytes()
     else:
         with tarfile.open(path, "r|*") as t:
             for m in t:
-                if m.isfile() and m.name.endswith(".cif") and not _is_eval_cif(m.name):
+                p = PurePosixPath(m.name)
+                if m.isfile() and (p.name.endswith(".cif") or p.name == "status.csv") and not _is_eval_cif(m.name):
                     with t.extractfile(m) as f:
-                        yield os.path.dirname(m.name), f.read()
+                        yield p, f.read()
 
 
 # cpp/structure.h writes the output stem into both fields when rendering a
@@ -106,9 +112,20 @@ CF_HEADER = re.compile(rb"data_([^\r\n]+)\r?\n#\r?\n_entry\.id '\1'\r?\n#\r?\n")
 SAMPLE = re.compile(rb"(?:_seed[0-9]+)?_sample[0-9]+$")
 
 
-def unique_structures(path):
+def unique_structures(path, failed):
     seen, sampled = set(), set()
-    for where, data in files(path):
+    for p, data in files(path):
+        where = p.parent
+        if p.name == "status.csv":
+            rows = csv.DictReader(io.StringIO(data.decode()))
+            if not {"pdb_id", "exit"}.issubset(rows.fieldnames or []):
+                continue  # Raw CIF folders may contain unrelated CSV files.
+            for row in rows:
+                if row["exit"] != "0":
+                    failed.add(where / "pred" / row["pdb_id"])
+            continue
+        if where in failed:
+            continue
         header = CF_HEADER.match(data)
         name = header[1] if header else None
         body = memoryview(data)[header.end():] if header else data
@@ -127,15 +144,26 @@ def unique_structures(path):
                     # The winner arrived first. It already accounts for one
                     # sample. Count any further matching samples as usual.
                     continue
-        yield data
+        yield where, data
 
 
 def measure(path):
-    total = {k: [0, 0.0, 0.0, 0] for k in IDEAL}      # kept, sum, sum of squares, broken
-    count = 0
-    for data in unique_structures(path):
-        count += 1
-        for kind, d in bonds(atoms(data.decode("utf-8", "replace"))):
+    def empty():
+        return {k: [0, 0.0, 0.0, 0] for k in IDEAL}  # kept, sum, sum of squares, broken
+
+    # A tar stream may put status.csv last. Keep per-folder sums and defer
+    # errors from partial files until we know which folds succeeded.
+    failed, errors = set(), {}
+    counts, parts = Counter(), defaultdict(empty)
+    for where, data in unique_structures(path, failed):
+        try:
+            at = atoms(data.decode("utf-8", "replace"))
+        except ValueError as exc:
+            errors[where] = str(exc)
+            continue
+        counts[where] += 1
+        total = parts[where]
+        for kind, d in bonds(at):
             v, e = total[kind], d - IDEAL[kind]
             if not math.isfinite(d) or abs(e) > LIMIT:
                 v[3] += 1
@@ -143,6 +171,16 @@ def measure(path):
                 v[0] += 1
                 v[1] += e
                 v[2] += e * e
+    for where, message in errors.items():
+        if where not in failed:
+            raise ValueError(f"{where}: {message}")
+    count, total = 0, empty()
+    for where, sums in parts.items():
+        if where in failed:
+            continue
+        count += counts[where]
+        for kind, values in sums.items():
+            total[kind] = [a + b for a, b in zip(total[kind], values)]
     return summary(os.path.basename(path.rstrip("/")), count, total)
 
 
