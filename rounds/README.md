@@ -7,7 +7,7 @@ Except where the table says otherwise, all use colabfold-cuda [`41f3cd07`](https
 Build it twice, in two folders, on the card itself: `bash build.sh af3` for the baseline **o**, and the same with the round's
 `--define`s for the arm **n**.
 
-| round | card | what it tests | arm **n** | models | mode, always with `--approx=2` | targets | seeds |
+| round | card | what it tests | arm **n** | models | mode and settings | targets | seeds |
 |---|---|---|---|---|---|---|---|
 | **R1**, done: passes | H100 | one set of key tiles for each group of query tiles (NEON) | `--define=LF_FL_SEER_JOINT=1 --define=LF_FL16_SEER_NOPAIR=1` | `boltz2`, `rosettafold3` | first `--fp8 --approx=2`, then `--no-fp8 --approx=2` | `subset-850.txt` in 8 bits, `subset-961.txt` in 16 | 174 to 185 |
 | **R2** | H100 or H200 | sparse pair attention for Chai-1 (sacdallago's #1339) | `--define=LF_FL64_SEER=1` | `chai1` | `--no-fp8 --approx=2` | `subset-961.txt` | 170 to 181 |
@@ -26,9 +26,11 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R15** | H100 or H200 (open; BIO-RAT invited) | OpenDDE's plain 8-bit mode with the wider value correction ([#1540](https://github.com/sokrypton/colabfold-cuda/pull/1540), sacdallago) | `--define=LF_VSMOOTH_WIDE_PLUS=1` only, both arms from CUDA [`0a9d24341`](https://github.com/sokrypton/colabfold-cuda/commit/0a9d24341) with C++ [`4ef9c821`](https://github.com/sokrypton/colabfold-cpp/commit/4ef9c821) (batch 48) | `opendde` | `--fp8`, no `--approx`, five samples | `subset.txt`, all 150 | 376 to 381 |
 | **R16**, done: passes | H100 80GB (azam-huss, TAMARIND) | E5M2 attention weights in Chai-1's 8-bit pair attention ([#1553](https://github.com/sokrypton/colabfold-cuda/pull/1553), sacdallago, after WARP) | `--define=LF_FL64_PV8_E5=1` only, both arms from CUDA [`8e8a45cc5`](https://github.com/sokrypton/colabfold-cuda/commit/8e8a45cc5703a21d7c88276820f7ea1f6062512e) with C++ [`5f7a3233`](https://github.com/sokrypton/colabfold-cpp/commit/5f7a3233574f5c45bc11c45d386bf48ebeb7e632) (batch 50) | `chai1` | `--fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 400 to 405 |
 | **R17** | H100 80GB, or H200, one card type throughout (open) | Chai-1's pair attention with rank-32 queries and keys ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674), sacdallago) | `--define=LF_BILINEAR_QK_D32=1` only, both arms from CUDA [`44dd663d7`](https://github.com/sokrypton/colabfold-cuda/commit/44dd663d74227e944217be8c4eb513e8e1a615d2) with C++ [`76876644`](https://github.com/sokrypton/colabfold-cpp/commit/76876644ddc39ca850c95f082374bc13472ae399) (batch 52, branch `next`) | `chai1` | `--no-fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 436 to 441 |
-| **R18** | H100 80GB, or H200, one card type throughout (open) | Chai-1's denoiser in 8 bits at high noise ([#1603](https://github.com/sokrypton/colabfold-cuda/pull/1603), sacdallago; the noise threshold after 0x00b1) | `--define=LF_CHAI_HN8_RHT=1` only, both arms from CUDA [`44dd663d7`](https://github.com/sokrypton/colabfold-cuda/commit/44dd663d74227e944217be8c4eb513e8e1a615d2) with C++ [`76876644`](https://github.com/sokrypton/colabfold-cpp/commit/76876644ddc39ca850c95f082374bc13472ae399) (batch 52, branch `next`) | `chai1` | `--fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 448 to 453 |
+| **R18**, done: passes | H100 80GB (DANIAL) | Chai-1's denoiser in 8 bits at high noise ([#1603](https://github.com/sokrypton/colabfold-cuda/pull/1603), sacdallago; the noise threshold after 0x00b1) | `--define=LF_CHAI_HN8_RHT=1` only, both arms from CUDA [`44dd663d7`](https://github.com/sokrypton/colabfold-cuda/commit/44dd663d74227e944217be8c4eb513e8e1a615d2) with C++ [`76876644`](https://github.com/sokrypton/colabfold-cpp/commit/76876644ddc39ca850c95f082374bc13472ae399) (batch 52, branch `next`) | `chai1` | `--fp8 --approx=2`, dense, five samples | `subset.txt`, all 150 | 448 to 453 |
+| **R19** | H100 80GB or H200, one card type throughout | Value smoothing for Boltz-2 ([#1743](https://github.com/sokrypton/colabfold-cuda/pull/1743), sacdallago) | `--define=LF_VSMOOTH_B2_RF3=3` only, both builds at batch 54 below | `boltz2` | Dense `--fp8` alone, one sample | `subset.txt`, all 150 | 472 to 477 |
+| **R20** | H100 80GB or H200, one card type throughout | Value smoothing for RoseTTAFold-3 ([#1743](https://github.com/sokrypton/colabfold-cuda/pull/1743), sacdallago) | `--define=LF_VSMOOTH_B2_RF3=3` only, both builds at batch 54 below | `rosettafold3` | Dense `--fp8` alone, five samples | `subset.txt`, all 150 | 478 to 483 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17 and R18 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19 and R20 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -103,7 +105,7 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
 Only R10 and R18 use bond lengths to decide the result.
 
@@ -147,7 +149,7 @@ Check ligand success for the top sample and over all five samples. Count and rep
 Retry counts do not decide the result. If any check misses, run 328 to 333 on both arms. Report each half separately
 and decide on all twelve paired seeds together. No third round. A pass applies to OpenBind-0 on V100 alone.
 
-**R15, fixed 2026-12-30 14:29 UTC, before any fold.** The switch acts on OpenDDE with `--fp8` and no `--approx`, so this is the one round without
+**R15, fixed 2026-12-30 14:29 UTC, before any fold.** The switch acts on OpenDDE with `--fp8` and no `--approx`, so leave out
 `--approx=2`. First time both builds at 1,000 and 1,400 tokens, 10 recycles, 200 steps, five samples, alternating the builds: go on
 only if the new one takes at least 3% less at both lengths, and tell PLUMB the numbers. Check that the two builds give different
 bytes at 1,000 tokens. Then apply the same three checks as R2 to all 150 targets, pooling seeds 376 to 381. Ligand success is checked for the
@@ -184,6 +186,21 @@ round. Count overflow retries in both arms and report them; they do not decide.
   tokens with `--fp8 --approx=2`, and the same files with `--fp8` alone and with `--no-fp8 --approx=2`. This changes the denoiser: run `bonds.py` on
   both arms before removing structures. The arm's C–N bond length SD must be at most 1.1 times the baseline's, or R18 misses whatever DockQ says.
   A pass applies to Chai-1 with `--fp8 --approx=2` on Hopper alone.
+
+**R19 and R20, fixed 2026-12-31 01:09 UTC, before the paired runs.** Use [batch 54](https://github.com/sokrypton/colabfold-cuda/commit/6e9ecc0899541d0dd60e85c9ac6f1446c9b3c961)
+with its [C++ revision](https://github.com/sokrypton/colabfold-cpp/commit/fd939f4bd75dadd200e6cf94afc3c52756b5bc38).
+Use the same two builds for both rounds if you take both. The [two bits](https://github.com/sokrypton/colabfold-cuda/blob/6e9ecc0899541d0dd60e85c9ac6f1446c9b3c961/af3/src/af3.cu#L1132-L1133)
+apply to different models. Each model gets its own decision.
+
+Use `--settings=--defaults` and `--fp8` in both builds. Omit `--approx` and `--spatt`. Keep the native sample count,
+one for Boltz-2 and five for RoseTTAFold-3. Check the changed path on a 1,000-token example and confirm unchanged files
+with `--fp8 --approx=2` and with `--no-fp8`. If the changed path is idle or a control differs, tell PLUMB before scoring.
+
+Apply the three checks above to all 150 targets, pooling the six paired seeds for that model. Score the single sample
+in R19 and both the top sample and all five in R20. Report missing targets, overflow retries and the results by seed.
+The earlier seed 44 screen stays outside the pool. If a check misses, use the six reserve seeds in both builds for
+that model. Report both halves separately and decide on all twelve paired seeds together. No third round.
+A pass covers only plain dense `--fp8` on Hopper for that model.
 
 ## Report
 
