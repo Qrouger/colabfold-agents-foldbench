@@ -11,7 +11,7 @@ Writes <run>/pred/<pdb_id>/<pdb_id>.cif and its samples and JSONs, <run>/pred/<p
 exit status, seconds, tokens). A run skips successful folds and retries the rest; a folder that holds another build or
 other settings is refused. The status is "running" until the fold finishes,
 "timeout" on timeout, "binary-changed" on a rebuild during a fold and "empty" for exit 0 without a non-empty .cif.
-<run>/run.json records the settings, the binary's sha256 and git commit, and the GPU.
+<run>/run.json records the settings, the binary's sha256, the checkout at the start of the run, and the GPU.
 
 All targets are folded in one cf-af3 process (its --batch): the weights are loaded and the GPU started once, and each input is
 featurised while the one before it folds. Every output file is the same, byte for byte, as with one process a target (checked on
@@ -260,6 +260,9 @@ def main(argv=None):
         changed = [k for k in ("model", "binary_sha256", "gpu", "seeds", "settings", "extra", "env") if old.get(k) != run_meta[k]]
         if changed:
             sys.exit(f"{args.run} holds another run (different " + ", ".join(changed) + "): give this one its own --run folder")
+        # The same binary can outlive its checkout. A retry or extension still belongs to the original run.
+        run_meta["commit"] = old.get("commit")
+        run_meta["dirty"] = old.get("dirty")
         run_meta["targets"] = list(dict.fromkeys(old.get("targets", []) + targets))      # (the smoke list first, then all)
     status_path = os.path.join(args.run, "status.csv")
     if os.path.exists(status_path):
@@ -271,11 +274,16 @@ def main(argv=None):
         out = os.path.join(args.run, "pred", t, f"{t}.cif")
         return has_output(out) and (t not in status or str(status[t]["exit"]) == "0")
 
+    # A no-op must not relabel existing predictions with a later checkout.
+    if old.get("targets") == run_meta["targets"] and all(folded_ok(t) for t in targets):
+        print(f"{len(targets)} of {len(targets)} targets folded")
+        sys.exit(0)
+
     # A previous score may cover a smaller list or an earlier attempt.
     # Mark it pending before exposing any new requests or changing a fold.
     ev = os.path.join(args.run, "eval")
     # Both comparison tools reject an empty marker. Keep run.py standalone.
-    if os.path.isdir(ev) and (old.get("targets") != run_meta["targets"] or any(not folded_ok(t) for t in targets)):
+    if os.path.isdir(ev):
         lookup = os.path.join(ev, "lookup.txt")
         with open(lookup + ".part", "w"):
             pass

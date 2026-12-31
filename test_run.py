@@ -96,30 +96,33 @@ class ResumeTests(unittest.TestCase):
         args = [f"--data={self.root}", f"--subset={subset}", f"--run={folder}", f"--binary={binary}", "--model=x", "--no-batch"]
         marker = folder / "eval/lookup.txt"
 
-        def submit(targets, expected):
+        def submit(targets, expected, commit=None):
             subset.write_text(targets)
-            with mock.patch.object(run, "_sh", return_value=None), mock.patch.object(run, "_gpu", return_value=None), \
+            with mock.patch.object(run, "_sh", return_value=commit), mock.patch.object(run, "_gpu", return_value=None), \
                  mock.patch.object(run.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "")), \
                  mock.patch("sys.stdout", new=io.StringIO()), self.assertRaises(SystemExit) as stop:
                 run.main(args)
             self.assertEqual(stop.exception.code, expected)
 
-        submit("T1\n", 0)
+        submit("T1\n", 0, commit="original")
         marker.parent.mkdir(exist_ok=True)
         marker.write_text("ready")
-        submit("T1\n", 0)
+        meta = folder / "run.json"
+        before = meta.read_bytes()
+        submit("T1\n", 0, commit="later checkout")
+        self.assertEqual(meta.read_bytes(), before)
         self.assertEqual(marker.read_text(), "ready")
         submit("T2\nT2\n", 0)
         self.assertEqual(marker.read_text(), "")
-        meta = folder / "run.json"
-        self.assertEqual(json.loads(meta.read_text())["targets"], ["T1", "T2"])
+        self.assertEqual(json.loads(meta.read_text()), {**json.loads(before), "targets": ["T1", "T2"]})
         marker.write_text("ready")
         before = meta.read_bytes()
         submit("T3\n", f"{subset}: targets absent from manifest.csv: ['T3']")
         self.assertEqual(meta.read_bytes(), before)
         self.assertEqual(marker.read_text(), "ready")
         (folder / "pred/T1/T1.cif").unlink()
-        submit("T1\n", 1)
+        submit("T1\nT2\n", 1)
+        self.assertEqual(json.loads(meta.read_text()), json.loads(before))
         self.assertEqual(marker.read_text(), "")
 
     def test_batch_folds_in_one_process_and_retries_the_rest_alone(self):
