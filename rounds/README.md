@@ -30,8 +30,9 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R19**, done: passes | H100 80GB (DANIAL) | Value smoothing for Boltz-2 ([#1743](https://github.com/sokrypton/colabfold-cuda/pull/1743), sacdallago) | `--define=LF_VSMOOTH_B2_RF3=3` only, both builds at batch 54 below | `boltz2` | Dense `--fp8` alone, one sample | `subset.txt`, all 150 | 472 to 477 |
 | **R20**, done, stays off | H100 80GB (DANIAL) | Value smoothing for RoseTTAFold-3 ([#1743](https://github.com/sokrypton/colabfold-cuda/pull/1743), sacdallago) | `--define=LF_VSMOOTH_B2_RF3=3` only, both builds at batch 54 below | `rosettafold3` | Dense `--fp8` alone, five samples | `subset.txt`, all 150 | 478 to 483 |
 | **R21** | RTX PRO 6000 Blackwell Workstation Edition, 188 SM (OSYDEN) | IntelliFold-2 on the 96 GB card with packed inputs in both directions ([#1856](https://github.com/sokrypton/colabfold-cuda/pull/1856), rdk) | `--define=LF_MPFA_STATIC_PRIO_SM12=1 --define=LF_IF2_PRO188_SM12=1` | `intellifold2` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 500 to 505 |
+| **R22** | H100 80GB or H200 | Protenix-2, E5 probabilities in the value product ([#1889](https://github.com/sokrypton/colabfold-cuda/pull/1889), sacdallago) | `--define=LF_P2_PV8_E5=1` only, both builds at batch 59 below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 524 to 529 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20 and R21 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21 and R22 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -106,7 +107,7 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
 Only R10 and R18 use bond lengths to decide the result.
 
@@ -222,6 +223,21 @@ Keep diagnostic seed 496 and the earlier local edits outside this round.
 Use all three checks above on 150 targets and six paired seeds. Report the top sample and all five, coverage, missing
 targets, retries, and changes by seed. For a miss add seeds 506 to 511 in both arms. Show each half separately and decide
 on the pooled twelve. No third round. A pass applies only to the tested dense mode on this 188-SM workstation card.
+
+**R22, fixed 2026-12-31 08:49 UTC, before paired scoring.** Use [CUDA 2f6614a10](https://github.com/sokrypton/colabfold-cuda/commit/2f6614a1001e0d74455ef740a89267282fbfacbd)
+and its [C++ e10c4ba03](https://github.com/sokrypton/colabfold-cpp/commit/e10c4ba03cd252650d6ce5eec90c1c07ffc10443) for both builds.
+Build stock and change only `--define=LF_P2_PV8_E5=1` in the other build. Use one GPU type, one compiler and
+one kit revision throughout. CUDA 13.2.86 is fine once both full executables link and the controls pass.
+
+At 1,000 tokens, first check that the prediction files differ for Protenix-2 in dense `--fp8 --approx=2`.
+Require identical files with plain `--fp8` and separately with `--no-fp8 --approx=2`. Keep `--spatt` off.
+Report any failed control before scoring. Use fresh output directories and `--settings=--defaults`.
+
+Score **all 150 targets at all lengths** with seeds 524 to 529 paired. Use the three checks above. Report both
+ligand comparisons, coverage, missing targets, retries and results by seed. On a miss only, add seeds 530 to 535
+to both builds. Show each half separately and use the pooled twelve for the decision. No third round.
+A pass would enable this option only from 961 tokens in the tested dense mode. That threshold limits deployment
+because shorter timings showed no gain. It never filters the accuracy comparison.
 
 ## Report
 
