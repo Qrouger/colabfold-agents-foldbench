@@ -182,6 +182,27 @@ class ScoreDetailCacheTests(unittest.TestCase):
             r4 = subprocess.run(cmd, env=env, capture_output=True, text=True)
             self.assertEqual(r4.returncode, 0, r4.stdout + r4.stderr)
             self.assertTrue(json.loads(t2_detail.read_text()).get("preserved"))
+
+            # A float-spelled detail next to a cache from this kit was written after the prediction it names: kept.
+            cache = run / "eval/post-sha256.json"
+            marker = "(kit) detail aliases checked"
+            self.assertIs(json.loads(cache.read_text()).get(marker), True)
+            alias = run / "eval/run/detail/T1_42.0_0.0_structure_ost.json"
+            alias.write_text(json.dumps({"dockq": 0.80}), encoding="utf-8")
+            r5 = subprocess.run(cmd, env=env, capture_output=True, text=True)
+            self.assertEqual(r5.returncode, 0, r5.stdout + r5.stderr)
+            self.assertTrue(alias.exists(), "a float-spelled detail verified by this kit was removed")
+            # Upgrading from a kit that removed only the integer spelling on refold (402cf22, WARP's report): its cache can
+            # vouch for a new prediction beside an old float-spelled detail. The first run drops those, and only those.
+            alias.write_text(json.dumps({"dockq": 0.90}), encoding="utf-8")
+            old = json.loads(cache.read_text())
+            del old[marker]
+            cache.write_text(json.dumps(old), encoding="utf-8")
+            r6 = subprocess.run(cmd, env=env, capture_output=True, text=True)
+            self.assertEqual(r6.returncode, 0, r6.stdout + r6.stderr)
+            self.assertFalse(alias.exists(), "a float-spelled detail cached by an older kit survived the upgrade")
+            self.assertTrue(json.loads(t2_detail.read_text()).get("preserved"), "an integer-spelled detail was removed")
+            self.assertIs(json.loads(cache.read_text()).get(marker), True)
             t1_pred.unlink()
             failed = subprocess.run(cmd, env=env, capture_output=True, text=True)
             self.assertNotEqual(failed.returncode, 0)
