@@ -128,6 +128,30 @@ for s in 50 51 52 53 54 55; do
 done
 ```
 
+**Faster: score each seed while the next one folds.** Folding takes the GPU and about one CPU, scoring the CPUs, so the two
+overlap almost for free, and the folds' files are the same (OpenBind-0, 30 targets folded beside a running scorer: 570 of 570
+files identical). Use this loop in place of the fold loop of step 3 and the one above. It keeps one scorer at a time, so the
+memory stays that of one fold and one scorer. On an H100 with 16 CPUs a 150-target seed then takes about 4.5 minutes, against
+18 for folding and then scoring before these changes.
+
+```bash
+incomplete=(); scoring=
+for s in 50 51 52 53 54 55; do
+  python3 run.py --data=data --subset=subset.txt --model=openbind0 --seeds="$s" \
+    --binary="$cuda/cf-af3" --run="runs/mine-s$s" -- "${flags[@]}" || incomplete+=("$s")
+  [ -n "$scoring" ] && wait "$scoring"
+  scorer/py/bin/python score.py --run="runs/mine-s$s" > "runs/mine-s$s.score.log" 2>&1 &
+  scoring=$!
+done
+wait "$scoring" && echo "all scored (see runs/mine-s*.score.log)"
+if (( ${#incomplete[@]} )); then
+  printf 'Review incomplete seed %s; after folding its missing targets, score it again\n' "${incomplete[@]}" >&2
+fi
+```
+
+A seed scored before all its targets folded is scored again by running `score.py` once more after the rest fold: it reuses
+the comparisons it has.
+
 It writes `summary.csv` (success rate per task) and `coverage.csv` (how many interfaces could be scored). It is FoldBench's
 evaluation with one correction of its own, below. Five interfaces cannot be scored even with the crystal itself (two each in 7uyn and 8f60, one in
 8ork); they count for nobody.
