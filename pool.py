@@ -115,7 +115,13 @@ def top(run, listed=None, wanted=None):
         p = os.path.join(run, "eval/run/raw", f)
         if not os.path.exists(p): continue
         with open(p, newline="") as fp:
-            for r in selected(csv.DictReader(fp), wanted):
+            reader = csv.DictReader(fp)
+            for r in selected(reader, wanted):
+                # DictReader pads short rows with None. A missing reference
+                # field would silently remove the interface from compare.py.
+                for field in ("interface_chain_id_1", "interface_chain_id_2", "seed", "sample", "dockq_score"):
+                    if r.get(field) is None:
+                        raise ValueError(f"{p}:{reader.line_num}: missing {field} field")
                 k = (r["pdb_id"], r["interface_chain_id_1"], r["interface_chain_id_2"])
                 seen.add(k)
                 if k[0] not in best or sample_id(r) != best[k[0]]: continue

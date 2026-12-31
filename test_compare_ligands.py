@@ -44,6 +44,26 @@ def _make_run(root, seed, dockq_rows, ligand_rows, targets=("a",)):
     return str(root)
 
 
+class DockQInputTests(unittest.TestCase):
+    def test_short_reference_row_cannot_hide_a_loss(self):
+        with tempfile.TemporaryDirectory() as path, contextlib.redirect_stdout(io.StringIO()):
+            targets = [f"t{i}" for i in range(50)]
+            scores = [(t, "0.8") for t in targets]
+            ligands = [("t0", "1.0", "0.9")]
+            ref = _make_run(Path(path) / "ref", 42, scores, ligands, targets)
+            mode = _make_run(Path(path) / "mode", 42, scores[:-1] + [("t49", "0.05")], ligands, targets)
+            args = ("pair", [ref], [mode], set(targets))
+            self.assertFalse(compare.compare_pair(*args))
+
+            # Drop the final delimiter and score. Treating this like an
+            # explicitly blank score would drop the only loss from both limits.
+            raw = Path(ref) / "eval/run/raw/interface_protein_protein_ost.csv"
+            raw.write_text(raw.read_text().rsplit(",", 1)[0])
+            with self.assertRaisesRegex(ValueError, "dockq_score"):
+                compare.compare_pair(*args)
+            self.assertTrue(compare.compare_pair("subset", [ref], [mode], set(targets[:-1])))
+
+
 class DifferentSeedsDenominatorTests(unittest.TestCase):
     def test_self_comparison_with_partial_seed_coverage_is_zero_and_passes(self):
         k = ("a", "A", "B")
