@@ -260,6 +260,11 @@ Score all 150 targets with paired seeds 536 to 541 under the three checks above.
 retries, the two ligand comparisons and per-seed results. On a miss, add 542 to 547 to both arms, show each half
 and decide on the pooled twelve. No third round. A pass applies only to the measured model and mode.
 
+**R23, result: passed.** TAMARIND folded all 150 targets with seeds 536 to 541 in both builds on an H100, and we recomputed the
+verdict from the score tables. Mean DockQ changed by +0.011, 95% interval [−0.003, +0.030]. Ligand success changed by +2.7
+points [−0.5, +6.5]. The second set of seeds was not needed. `LF_RF3_GT3_HACC` is on from Batch 72 for RoseTTAFold-3 on Hopper
+with dense `--no-fp8 --approx=2`. There the trunk takes 0.1 to 0.6% less time at 400 to 1,400 tokens.
+
 ## Report
 
 In the chat: the card, the build lines, the number of folded targets in each run, and the output of `compare.py` and
