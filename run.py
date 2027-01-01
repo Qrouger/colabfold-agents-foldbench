@@ -296,9 +296,10 @@ def main(argv=None):
 
     # A previous score may cover a smaller list or an earlier attempt.
     # Mark it pending before exposing any new requests or changing a fold.
-    ev = os.path.join(args.run, "eval")
     # Both comparison tools reject an empty marker. Keep run.py standalone.
-    if os.path.isdir(ev):
+    for ev in (os.path.join(args.run, "eval"), os.path.join(args.run, "screen", "eval")):
+        if not os.path.isdir(ev):
+            continue
         lookup = os.path.join(ev, "lookup.txt")
         with open(lookup + ".part", "w"):
             pass

@@ -7,6 +7,8 @@ interface - DockQ >= 0.23, or ligand RMSD < 2 A with lDDT-PLI > 0.8 - and mean l
 with what get_inputs.py unpacked. With an installation of your own: a Python with requirements.txt, and --foldbench=<FoldBench
 clone> --truth=<ground truth dir> --ost=<the FoldBench conda env's bin>.
 
+For an interface-only diagnostic in <run>/screen/, add --screen. See README.md for the omitted metrics.
+
 Each sample is first given FoldBench's postprocessing (algorithms/Protenix/postprocess.py: occupancy 1, B-factor 0, an
 entity table of polymer and non-polymer), as every model on its leaderboard was. Writes <run>/eval/ (FoldBench's
 layout, the run as one algorithm), <run>/summary.csv, and <run>/coverage.csv: per task, how many of the subset's
@@ -30,12 +32,10 @@ import tempfile
 
 import biotite.structure.io.pdbx as pdbx
 
-from foldbench_eval import LOOKUP, PENDING, integer_id, sample_id, top_rows, top_samples
+from foldbench_eval import DOCKQ_TASKS, LOOKUP, PENDING, SCREEN, integer_id, interface_key as key, sample_id, top_rows, top_samples
 
 TASKS = ["interface_protein_protein", "interface_antibody_antigen", "interface_protein_ligand", "interface_protein_peptide",
          "interface_protein_dna", "interface_protein_rna", "monomer_protein", "monomer_dna", "monomer_rna"]
-DOCKQ_TASKS = ("interface_protein_dna", "interface_protein_rna")
-NAME = "run"
 
 
 def digest(path):
@@ -173,6 +173,7 @@ def seed_id(seeds, pdb_id):
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--run", required=True)
+ap.add_argument("--screen", action="store_true", help="interface screening only, in <run>/screen. Full scoring is the default")
 HERE = os.path.dirname(os.path.abspath(__file__))
 ap.add_argument("--foldbench", default=os.path.join(HERE, "scorer", "foldbench"))
 ap.add_argument("--truth", default=os.path.join(HERE, "data", "structures"))
@@ -182,7 +183,14 @@ run, fb, ost = os.path.abspath(args.run), os.path.abspath(args.foldbench), os.pa
 for path in (run, fb, ost, os.path.abspath(args.truth)):
     if len(path.split()) != 1:
         sys.exit(f"{path}: FoldBench's scripts pass paths to a shell unquoted, so a path cannot hold a space")
-ev = os.path.join(run, "eval")
+# Keep both the evaluation root and FoldBench algorithm name distinct. No
+# screen writes a full-report marker, summary, or eval/run table.
+NAME = "screen" if args.screen else "run"
+report = os.path.join(run, "screen") if args.screen else run
+ev = os.path.join(report, "eval")
+evaluator = [os.path.join(ost, "python"), os.path.join(HERE, "foldbench_eval.py")]
+if args.screen:
+    evaluator.append("--screen")
 post = os.path.join(ev, "post")
 os.makedirs(post, exist_ok=True)
 os.makedirs(os.path.join(ev, NAME), exist_ok=True)
@@ -301,10 +309,14 @@ for old in os.listdir(tdir):
     if old.endswith(".csv"):
         os.remove(os.path.join(tdir, old))
 present = []
+omitted = {}
 for task in TASKS:
     rows = list(csv.DictReader(open(os.path.join(fb, "targets", f"{task}.csv"))))
     keep = [r for r in rows if r["pdb_id"] in subset]
     if not keep:
+        continue
+    if args.screen and task.startswith("monomer_"):
+        omitted[task] = len(keep)
         continue
     present.append(task)
     with open(os.path.join(tdir, f"{task}.csv"), "w", newline="") as f:
@@ -313,6 +325,8 @@ for task in TASKS:
         w.writerows(keep)
 
 if not present:
+    if args.screen:
+        sys.exit("no interface tasks requested. Use full scoring for monomers")
     sys.exit("no task has a scored target")
 for task in TASKS:
     for suffix in ("ost", "dockqv2"):
@@ -326,7 +340,7 @@ env = {**os.environ, "PATH": ost + os.pathsep + os.environ.get("PATH", "")}
 for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):
     env.setdefault(k, "1")
 py = os.path.join(ost, "python")
-r = subprocess.run([py, os.path.join(HERE, "foldbench_eval.py"), "--targets_dir", tdir, "--evaluation_dir", ev, "--algorithm_name", NAME,
+r = subprocess.run([*evaluator, "--targets_dir", tdir, "--evaluation_dir", ev, "--algorithm_name", NAME,
                     "--ground_truth_dir", os.path.abspath(args.truth), "--targets", *present],
                    cwd=fb, env=env, capture_output=True, text=True)
 open(os.path.join(ev, "evaluate.log"), "w").write(r.stdout + r.stderr)
@@ -361,11 +375,6 @@ def as_predicted(src, dst):
         e["mon_id"] = pdbx.CIFColumn(pdbx.CIFData(v.astype(str)))
     cif.write(dst)
     return True
-
-
-def key(x):
-    return (x["pdb_id"], x.get("interface_chain_id_1", x.get("native_chain_id_1", x.get("chain_id", ""))),
-            x.get("interface_chain_id_2", x.get("native_chain_id_2", x.get("chain_id", ""))))
 
 
 def raw_table(evdir, task):
@@ -419,36 +428,37 @@ want = {t: {key(x) for x in csv.DictReader(open(os.path.join(tdir, f"{t}.csv")))
 best = chosen(ev)
 scored = {t: want[t] & scored_in(ev, t, best) for t in present}
 
-# FoldBench cannot summarize an empty table. For DNA and RNA it also reads lDDT from OST before DockQ v2.
-summed = []
-for t in present:
-    # FoldBench drops missing metrics before ranking. Keep its task list independent of coverage.
-    if not scored[t] and not (want[t] & scored_in(ev, t)):
-        continue
-    if t in DOCKQ_TASKS:
-        ost_raw = os.path.join(ev, NAME, "raw", f"{t}_ost.csv")
-        if not any(finite(x.get("lddt")) and key(x) in want[t] for x in raw_rows(ost_raw)):
+if not args.screen:
+    # FoldBench cannot summarize an empty table. For DNA and RNA it also reads lDDT from OST before DockQ v2.
+    summed = []
+    for t in present:
+        # FoldBench drops missing metrics before ranking. Keep its task list independent of coverage.
+        if not scored[t] and not (want[t] & scored_in(ev, t)):
             continue
-    summed.append(t)
-if not summed:
-    sys.exit("no task has a scored target")
-# A successful exit alone cannot distinguish a new summary from one left by a previous run.
-with tempfile.TemporaryDirectory(dir=run) as tmp:
-    summary = os.path.join(tmp, "summary.csv")
-    r = subprocess.run([py, "task_score_summary.py", "--evaluation_dir", ev, "--target_dir", tdir,
-                        "--output_path", summary, "--algorithm_names", NAME,
-                        "--targets", *summed, "--metric_type", "rank"], cwd=fb, env=env, capture_output=True, text=True)
-    with open(os.path.join(ev, "summary.log"), "w") as log:
-        log.write(r.stdout + r.stderr)
-    if r.returncode:
-        sys.exit(f"task_score_summary.py failed (exit {r.returncode}): see {ev}/summary.log")
-    if not os.path.isfile(summary):
-        sys.exit(f"task_score_summary.py did not write summary.csv: see {ev}/summary.log")
-    with open(summary) as f:
-        summary_text = f.read()
-    if not summary_text.strip():
-        sys.exit(f"task_score_summary.py wrote an empty summary.csv: see {ev}/summary.log")
-    os.replace(summary, os.path.join(run, "summary.csv"))
+        if t in DOCKQ_TASKS:
+            ost_raw = os.path.join(ev, NAME, "raw", f"{t}_ost.csv")
+            if not any(finite(x.get("lddt")) and key(x) in want[t] for x in raw_rows(ost_raw)):
+                continue
+        summed.append(t)
+    if not summed:
+        sys.exit("no task has a scored target")
+    # A successful exit alone cannot distinguish a new summary from one left by a previous run.
+    with tempfile.TemporaryDirectory(dir=run) as tmp:
+        summary = os.path.join(tmp, "summary.csv")
+        r = subprocess.run([py, "task_score_summary.py", "--evaluation_dir", ev, "--target_dir", tdir,
+                            "--output_path", summary, "--algorithm_names", NAME,
+                            "--targets", *summed, "--metric_type", "rank"], cwd=fb, env=env, capture_output=True, text=True)
+        with open(os.path.join(ev, "summary.log"), "w") as log:
+            log.write(r.stdout + r.stderr)
+        if r.returncode:
+            sys.exit(f"task_score_summary.py failed (exit {r.returncode}): see {ev}/summary.log")
+        if not os.path.isfile(summary):
+            sys.exit(f"task_score_summary.py did not write summary.csv: see {ev}/summary.log")
+        with open(summary) as f:
+            summary_text = f.read()
+        if not summary_text.strip():
+            sys.exit(f"task_score_summary.py wrote an empty summary.csv: see {ev}/summary.log")
+        os.replace(summary, os.path.join(run, "summary.csv"))
 
 # an unscored one FoldBench cannot score even with the crystal as the prediction (7uyn's modified DNA: DockQ v2 fails on
 # the crystal against itself; 8ork's selenomethionines, which every AF3-family model writes as MET) is no model's
@@ -456,7 +466,7 @@ with tempfile.TemporaryDirectory(dir=run) as tmp:
 missing = {t: want[t] - scored[t] for t in present if want[t] - scored[t]}
 unscorable = {t: set() for t in present}
 if missing:
-    selfev = os.path.join(run, "eval-self")
+    selfev = os.path.join(report, "eval-self")
     os.makedirs(os.path.join(selfev, NAME), exist_ok=True)
     os.makedirs(os.path.join(selfev, "targets"), exist_ok=True)
     pdbs = sorted({k[0] for ks in missing.values() for k in ks})
@@ -481,7 +491,7 @@ if missing:
     for path in expected:
         if os.path.isfile(path):
             os.remove(path)
-    r = subprocess.run([py, os.path.join(HERE, "foldbench_eval.py"), "--targets_dir", os.path.join(selfev, "targets"), "--evaluation_dir", selfev,
+    r = subprocess.run([*evaluator, "--targets_dir", os.path.join(selfev, "targets"), "--evaluation_dir", selfev,
                         "--algorithm_name", NAME, "--ground_truth_dir", os.path.abspath(args.truth),
                         "--targets", *missing], cwd=fb, env=env, capture_output=True, text=True)
     open(os.path.join(selfev, "evaluate.log"), "w").write(r.stdout + r.stderr)
@@ -495,14 +505,23 @@ if missing:
 
 cov = [{"task": t, "asked": len(want[t]), "scored": len(scored[t]), "unscorable": len(unscorable[t]),
         "unscorable_ids": " ".join(sorted({f"{k[0]}:{k[1]}-{k[2]}" for k in unscorable[t]}))} for t in present]
-with open(os.path.join(run, "coverage.csv"), "w", newline="") as f:
+if args.screen:
+    from screen_summary import write_screen
+    tables = {t: raw_table(ev, t) for t in present}
+    for table in tables.values():
+        if not os.path.isfile(table):
+            sys.exit(f"screen did not write {table}: see {ev}/evaluate.log")
+    write_screen(report, refs, best, want, {t: raw_rows(path) for t, path in tables.items()},
+                 scored, unscorable, failed, omitted)
+    summary_text = f"Interface screen only. See {report}/screen.csv and samples.csv. Use full scoring for reports."
+with open(os.path.join(report, "coverage.csv"), "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=list(cov[0]))
     w.writeheader()
     w.writerows(cov)
 with tempfile.TemporaryDirectory(dir=ev) as tmp:
     done = os.path.join(tmp, "lookup.txt")
     with open(done, "w") as f:
-        f.write(LOOKUP + "\n")
+        f.write((SCREEN + " " if args.screen else "") + LOOKUP + "\n")
     os.replace(done, lookup)
 print(summary_text)
 for c in cov:
