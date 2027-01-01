@@ -284,6 +284,120 @@ def residue_minima(real):
     return atom_distances_to_residue_distances
 
 
+_DQ_KEPT = {}
+
+
+def _dockq_group(name, tasks):
+    """Rows of one target, in the order given, through FoldBench's own process_single_case, with each mmCIF file tokenized once
+    per pool process. Tokenizing (Biopython's MMCIF2Dict) is most of a row's time, and FoldBench tokenizes the model and
+    the ground truth again for every interface of every sample. What MMCIF2Dict makes of a file is kept, and every
+    parse gets its own copy of it (a new dictionary with new lists of the same strings): DockQ's parser then builds the
+    structure from it as it always does. What process_single_case returns is kept in row order."""
+    import copy
+    import io
+    dq = sys.modules[name]
+    dockq = sys.modules[dq.load_PDB.__module__]
+    parsers = sys.modules[dockq.MMCIFParser.__module__]
+    real, real_pdb = parsers.MMCIF2Dict, dockq.PDBParser
+
+    def file_key(handle):
+        if not (type(handle) is io.TextIOWrapper and isinstance(getattr(handle, "name", None), str) and handle.tell() == 0):
+            return None
+        st = os.fstat(handle.fileno())
+        return (handle.name, st.st_size, st.st_mtime_ns, st.st_ino)
+
+    class PDBParser(real_pdb):
+        # (load_PDB tries each file as PDB first; for an mmCIF file that raises, the same way every time, and load_PDB
+        # goes on to the mmCIF parser. The exception a file raised is kept, and a copy raised again for that file.)
+        def get_structure(self, *args, **kwargs):
+            key = file_key(args[1]) if len(args) > 1 else None
+            if key is not None and ("pdb",) + key in _DQ_KEPT:
+                raise copy.copy(_DQ_KEPT[("pdb",) + key])
+            try:
+                return super().get_structure(*args, **kwargs)
+            except Exception as e:
+                if key is not None:
+                    _DQ_KEPT[("pdb",) + key] = copy.copy(e)     # (a copy: no traceback, so no parser frames kept)
+                raise
+
+    def MMCIF2Dict(filename):
+        key = file_key(filename)
+        if key is None:
+            return real(filename)
+        if key not in _DQ_KEPT:
+            while sum(len(k) == 4 for k in _DQ_KEPT) >= 8:
+                del _DQ_KEPT[next(k for k in _DQ_KEPT if len(k) == 4)]
+            _DQ_KEPT[key] = real(filename)
+        d = real.__new__(real)
+        for k, v in _DQ_KEPT[key].items():
+            dict.__setitem__(d, k, list(v) if type(v) is list else v)
+        return d
+    parsers.MMCIF2Dict, dockq.PDBParser = MMCIF2Dict, PDBParser
+    try:
+        return [dq.process_single_case(t) for t in tasks]
+    finally:
+        parsers.MMCIF2Dict, dockq.PDBParser = real, real_pdb
+
+
+def grouped_dockqv2(dq, workers):
+    """FoldBench's eval_by_dockqv2 (evaluation/eval_by_dockqv2.py) with the rows of one target in few tasks: tokenizing the two
+    mmCIF files is most of a row's time, and FoldBench tokenizes both again for every interface of every sample. Everything else is
+    FoldBench's: the detail folder, the mode, process_single_case for each row, and the table, whose rows come in the order the
+    tasks finish, as FoldBench's do."""
+    import concurrent.futures
+    import pandas as pd
+
+    def eval_by_dockqv2(target_df, interface_type, evaluation_dir, ground_truth_dir, max_workers=None):
+        detail_path = os.path.join(evaluation_dir, "detail")
+        if not os.path.exists(detail_path):
+            os.makedirs(detail_path)
+        mode = ""
+        if interface_type in ["interface_protein_dna", "interface_protein_rna"]:
+            mode = "structure"
+        elif interface_type == "ligand":
+            mode = "ligand"
+        groups = {}
+        for _, row in target_df.iterrows():
+            groups.setdefault(row["pdb_id"], []).append((row, ground_truth_dir, detail_path, mode))
+        # A target's rows sample by sample (one model file, every interface in it), cut into tasks of at most a
+        # 4*workers-th of all rows, so the pool stays even; the biggest structures (by ground-truth file size) go first.
+        size = max(1, math.ceil(len(target_df) / (4 * (workers or os.cpu_count() or 1))))
+        order = []
+        for pdb_id, g in groups.items():
+            try:
+                weight = os.path.getsize(os.path.join(ground_truth_dir, f"{pdb_id}.cif"))
+            except (OSError, TypeError):
+                weight = 0
+            g = [t for _, t in sorted(enumerate(g), key=lambda it: (str(it[1][0]["sample"]), it[0]))]
+            order += [(weight * len(g[i:i + size]), g[i:i + size]) for i in range(0, len(g), size)]
+        order = [g for _, g in sorted(order, key=lambda wg: wg[0], reverse=True)]
+        results, failed = [], []
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(_dockq_group, dq.__name__, g): g for g in order}
+            for f in concurrent.futures.as_completed(futures):
+                try:
+                    results.extend(r for r in f.result() if r is not None)
+                except Exception:
+                    failed.extend(futures[f])
+        if failed:      # (a target whose task failed as a whole: its rows go through FoldBench's own one-row tasks)
+            print(f"grouped DockQ failed for {len(failed)} rows: running them one by one as FoldBench does", flush=True)
+            with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+                futures = {pool.submit(dq.process_single_case, t): t for t in failed}
+                for f in concurrent.futures.as_completed(futures):
+                    try:
+                        r = f.result()
+                        if r is not None:
+                            results.append(r)
+                    except Exception:      # (FoldBench prints a failed task and goes on without it)
+                        import traceback
+                        print(f"Error occurred for task: {futures[f]}")
+                        print(traceback.format_exc())
+        print(f"Total results for {interface_type}: {len(results)}")
+        df = pd.DataFrame(results)
+        df.to_csv(os.path.join(evaluation_dir, "raw", f"{interface_type}_dockqv2.csv"), index=False)
+    return eval_by_dockqv2
+
+
 def capped(fn, workers, skip=()):
     """FoldBench's eval_by_ost or eval_by_dockqv2 with FOLDBENCH_WORKERS (or one per CPU) as its pool size, in place of its own
     default of 64 or 32: a comparison the first pass could not make is tried again there, and every one of those at once."""
@@ -319,7 +433,17 @@ if __name__ == "__main__":
         if os.environ.get("FOLDBENCH_COMPARISONS_FIRST", "1") != "0" and callable(getattr(ost, "ost_evaluation", None)):
             comparisons_first(ost, workers, skip_ost)
         evaluation.eval_by_ost = capped(evaluation.eval_by_ost, workers, skip_ost)
-        evaluation.eval_by_dockqv2 = capped(evaluation.eval_by_dockqv2, workers)
+        # (the pool's processes find _dockq_group by module name; evaluate.py, run below, takes over the name __main__)
+        sys.modules.setdefault("foldbench_eval", sys.modules[__name__])
+        _dockq_group.__module__ = "foldbench_eval"
+        dq = sys.modules.get("evaluation.eval_by_dockqv2")
+        if os.environ.get("FOLDBENCH_DOCKQ_GROUPED", "1") != "0" and dq is not None and \
+                callable(getattr(dq, "process_single_case", None)) and \
+                callable(getattr(getattr(sys.modules.get(getattr(getattr(dq, "load_PDB", None), "__module__", "")), "MMCIFParser", None), "get_structure", None)) and \
+                callable(getattr(getattr(sys.modules.get(getattr(getattr(dq, "load_PDB", None), "__module__", "")), "PDBParser", None), "get_structure", None)):
+            evaluation.eval_by_dockqv2 = capped(grouped_dockqv2(dq, workers), workers)
+        else:
+            evaluation.eval_by_dockqv2 = capped(evaluation.eval_by_dockqv2, workers)
     elif screen:
         sys.exit("--screen requires FoldBench's eval_by_ost and eval_by_dockqv2")
     nocy = sys.modules.get("evaluation.DockQv2.operations_nocy")
