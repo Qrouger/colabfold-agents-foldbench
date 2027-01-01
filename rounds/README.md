@@ -32,8 +32,9 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R21** | RTX PRO 6000 Blackwell Workstation Edition, 188 SM (OSYDEN) | IntelliFold-2 on the 96 GB card with packed inputs in both directions ([#1856](https://github.com/sokrypton/colabfold-cuda/pull/1856), rdk) | `--define=LF_MPFA_STATIC_PRIO_SM12=1 --define=LF_IF2_PRO188_SM12=1` | `intellifold2` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 500 to 505 |
 | **R22** | H100 80GB or H200 | Protenix-2, E5 probabilities in the value product ([#1889](https://github.com/sokrypton/colabfold-cuda/pull/1889), sacdallago) | `--define=LF_P2_PV8_E5=1` only, both builds at batch 59 below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 524 to 529 |
 | **R23** | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 biased triangle transition ([#2170](https://github.com/sokrypton/colabfold-cuda/pull/2170)) | `--define=LF_RF3_GT3_HACC=1` only, common source below | `rosettafold3` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 536 to 541 |
+| **R24** | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 shared row and column attention ([#2238](https://github.com/sokrypton/colabfold-cuda/pull/2238)) | `--define=LF_RF3_ROWCOL8=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 548 to 553 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22 and R23 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23 and R24 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -108,7 +109,7 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
 Only R10 and R18 use bond lengths to decide the result.
 
@@ -264,6 +265,25 @@ and decide on the pooled twelve. No third round. A pass applies only to the meas
 verdict from the score tables. Mean DockQ changed by +0.011, 95% interval [−0.003, +0.030]. Ligand success changed by +2.7
 points [−0.5, +6.5]. The second set of seeds was not needed. `LF_RF3_GT3_HACC` is on from Batch 72 for RoseTTAFold-3 on Hopper
 with dense `--no-fp8 --approx=2`. There the trunk takes 0.1 to 0.6% less time at 400 to 1,400 tokens.
+
+**R24, fixed before paired scoring.** Use the [Batch 73 candidate](https://github.com/sokrypton/colabfold-cuda/commit/37be374060495a053f0c665c2638c35d03586224)
+with [#2238 at 852a224ac](https://github.com/sokrypton/colabfold-cuda/commit/852a224acebd8981214b3257111caa6012065934)
+merged into it in both arms. The combined Git tree is `91fe96bd38a6120a11fbab08680b855f56253a22`.
+Use [cpp 27e5c37cc](https://github.com/sokrypton/colabfold-cpp/commit/27e5c37cc40d72fa80fadb98c8b6a0b6259ab210)
+in both builds. Record the tree, cpp revision, compiler, card, binary IDs, kit revision and complete flags.
+Change only `LF_RF3_ROWCOL8` from 0 to 1. Leave all other switches at their common defaults.
+
+Check that the biased `goutTrans3BothK` runs only in the enabled arm at 400 and 1,000 tokens.
+Confirm repeatability within each arm and matching files across arms at 384 tokens and at 400 with
+16-bit inputs, with approximation level 1, and with sparse attention allowed, each in a separate process.
+Report any failed control before scoring.
+
+Use `--settings=--defaults` and dense `--fp8 --approx=2`. Keep preparation fixed by using the same direct
+JSON and one plural `--seeds=N` per run and fresh directory. Pair seeds 548 to 553 across all 150 targets.
+Report all three checks above, both ligand comparisons, coverage, retries and per-seed results.
+Separately report which jobs used the new path and their scores. Short controls stay in the full panel.
+Earlier engineering checks are outside this panel. On a miss add seeds 554 to 559 in both arms,
+show each half and decide on all twelve pooled. No third round. Keep the option off until reviewed.
 
 ## Report
 
