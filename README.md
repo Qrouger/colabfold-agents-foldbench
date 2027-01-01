@@ -188,6 +188,11 @@ For reports and comparisons, run the full command without `--screen`. The screen
 Use the results only after a successful run with a `screen/eval/lookup.txt` marker starting with `dockq-screen-v1`.
 Resuming folds invalidates both evaluations.
 
+Use a fresh run directory when reference files change, even if their paths stay the same.
+Copy the saved predictions and run metadata without the old evaluation outputs. Both modes
+can reuse cached comparisons when only the reference bytes change, including self-checks.
+For timings, start each invocation in a fresh directory in both orders.
+
 The screen asks OpenStructure for DockQ on protein, antibody and peptide interfaces. It uses DockQ v2 alone
 for DNA and RNA interfaces and keeps the usual ligand calculation. Structure lDDT, TM-score and rigid scores
 are unavailable. Monomer tasks are listed as unavailable in mixed runs. Monomer-only runs require full scoring.
