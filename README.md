@@ -180,6 +180,28 @@ make it faster. `FOLDBENCH_WORKERS=N` caps how many comparisons run at once (the
 > `foldbench_eval.py` now applies that one correction. In our 978 kept runs it changed 16% of the protein interfaces' values, 4% by more
 > than 0.05. `compare.py` refuses to compare a run scored before with one scored after. The reference scores here are corrected.
 
+### Optional interface screen
+
+For a quick check on existing predictions, run `scorer/py/bin/python score.py --run=runs/mine-s50 --screen`.
+For reports and comparisons, run the full command without `--screen`. The screen uses its own
+`screen/eval/screen/` and `screen/eval-self/screen/` tables and caches. It leaves the full report untouched.
+Use the results only after a successful run with a `screen/eval/lookup.txt` marker starting with `dockq-screen-v1`.
+Resuming folds invalidates both evaluations.
+
+The screen asks OpenStructure for DockQ on protein, antibody and peptide interfaces. It uses DockQ v2 alone
+for DNA and RNA interfaces and keeps the usual ligand calculation. Structure lDDT, TM-score and rigid scores
+are unavailable. Monomer tasks are listed as unavailable in mixed runs. Monomer-only runs require full scoring.
+
+* `screen/samples.csv` keeps the original sample IDs and ranks for each requested interface.
+  `ranked` means the target has a finite ranking score. `selected` marks its highest-ranked sample, breaking
+  ties by lowest seed then sample, even when its score is missing. A failed or absent prediction gets a placeholder.
+  `self_check_failed` describes the interface when a missing winner also fails the reference check.
+* `screen/screen.csv` gives per-task counts and mean DockQ for ranked samples and for all samples.
+  Means use finite scores in range. Hits require DockQ ≥ 0.23, or for ligands, RMSD < 2 Å and lDDT-PLI > 0.8
+  in the same sample. Blanks mean unavailable. These are diagnostic counts with no pass decision.
+* `screen/coverage.csv` uses the full scorer's requested, ranked, and reference-check counts for interface tasks.
+  The raw tables and chain assignments remain under `screen/eval/screen/{raw,detail}`.
+
 ## 5. Compare
 
 ```bash

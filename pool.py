@@ -32,8 +32,13 @@ def same_lookup(runs):
                 label = f.read().strip()
         except FileNotFoundError:
             label = None  # runs scored before lookup markers
+            if os.path.isfile(os.path.join(run, "screen/eval/lookup.txt")) and not os.path.isfile(
+                    os.path.join(run, "eval/run/prediction_reference.csv")):
+                sys.exit(f"{run}: found only a screen. Run score.py without --screen before comparing.")
         if label in ("", PENDING):
             sys.exit(f"{run}: scoring incomplete. Finish or rerun score.py before comparing.")
+        if label and label.startswith("dockq-screen-"):
+            sys.exit(f"{run}: a screen cannot be compared as a full report. Run score.py without --screen.")
         found.setdefault(label, []).append(run)
     if len(found) > 1:
         groups = "\n".join(f"  {label or 'original lookup'}: {', '.join(runs)}" for label, runs in found.items())

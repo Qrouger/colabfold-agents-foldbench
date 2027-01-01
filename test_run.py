@@ -105,14 +105,19 @@ class ResumeTests(unittest.TestCase):
             self.assertEqual(stop.exception.code, expected)
 
         submit("T1\n", 0, commit="original")
+        screen = folder / "screen/eval/lookup.txt"
+        screen.parent.mkdir(parents=True)
+        screen.write_text("ready")
         marker.parent.mkdir(exist_ok=True)
         marker.write_text("ready")
         meta = folder / "run.json"
         before = meta.read_bytes()
         submit("T1\n", 0, commit="later checkout")
+        self.assertEqual(screen.read_text(), "ready")
         self.assertEqual(meta.read_bytes(), before)
         self.assertEqual(marker.read_text(), "ready")
         submit("T2\nT2\n", 0)
+        self.assertEqual(screen.read_text(), "")
         self.assertEqual(marker.read_text(), "")
         self.assertEqual(json.loads(meta.read_text()), {**json.loads(before), "targets": ["T1", "T2"]})
         marker.write_text("ready")
@@ -121,7 +126,9 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(meta.read_bytes(), before)
         self.assertEqual(marker.read_text(), "ready")
         (folder / "pred/T1/T1.cif").unlink()
+        screen.write_text("ready")
         submit("T1\nT2\n", 1)
+        self.assertEqual(screen.read_text(), "")
         self.assertEqual(json.loads(meta.read_text()), json.loads(before))
         self.assertEqual(marker.read_text(), "")
 

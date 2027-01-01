@@ -4,8 +4,10 @@ OpenStructure lists an interface as (reference chain, reference chain, model cha
 reference chains among all four names and kept the last hit, so in a complex of several chains an interface could be given another one's
 score. FoldBench corrected it on December 7, 2026 (commit 9eb9e9a1, its issue #21); this is that correction alone, so that the rest of
 the evaluation stays what the older scores were made with. LOOKUP is written beside the tables, and compare.py and pool.py refuse to
-set runs scored with and without it side by side."""
+set runs scored with and without it side by side. The optional interface screen uses the same lookup with a
+separate marker and omits structure metrics that are not needed for DockQ."""
 from decimal import Decimal, InvalidOperation
+from functools import partial
 import importlib
 import json
 import math
@@ -15,6 +17,13 @@ import sys
 
 LOOKUP = "reference pair (FoldBench 9eb9e9a1)"
 PENDING = "scoring in progress"
+SCREEN = "dockq-screen-v1"
+DOCKQ_TASKS = ("interface_protein_dna", "interface_protein_rna")
+
+
+def interface_key(x):
+    return (x["pdb_id"], x.get("interface_chain_id_1", x.get("native_chain_id_1", x.get("chain_id", ""))),
+            x.get("interface_chain_id_2", x.get("native_chain_id_2", x.get("chain_id", ""))))
 
 
 def _score_key(raw):
@@ -68,7 +77,7 @@ def top_rows(rows, best):
             yield row
 
 
-def get_structure_value(output_path, native_chain_id_1, native_chain_id_2):
+def get_structure_value(output_path, native_chain_id_1, native_chain_id_2, *, screen=False):
     dockq = irmsd = lrmsd = None
     try:
         with open(output_path) as f:
@@ -80,10 +89,21 @@ def get_structure_value(output_path, native_chain_id_1, native_chain_id_2):
         if set(names[:2]) == {native_chain_id_1, native_chain_id_2}:
             dockq, irmsd, lrmsd = data["dockq"][i], data["irmsd"][i], data["lrmsd"][i]
             break
+    if screen:
+        return dockq, irmsd, lrmsd, len(data["dockq"]), None, None, None, None
     return dockq, irmsd, lrmsd, len(data["dockq"]), data["lddt"], data["tm_score"], data["oligo_gdtts"], data["rmsd"]
 
 
-def comparisons_first(ost, workers):
+def screen_command(command):
+    """Only the structure command of FoldBench 4273f68. Leave the ligand command alone."""
+    expected = ("ost compare-structures -m {model_file} -r {reference_file} -o {output_path} "
+                "--fault-tolerant --min-pep-length 4 --min-nuc-length 4 --lddt --rigid-scores --tm-score --dockq")
+    if not isinstance(command, str) or command.replace("\\\n", " ").split() != expected.split():
+        sys.exit("unrecognized FoldBench OST_COMPARE_STRUCTURE for --screen")
+    return command.replace("--lddt", "").replace("--rigid-scores", "").replace("--tm-score", "")
+
+
+def comparisons_first(ost, workers, skip_ost=()):
     """Make every OpenStructure comparison evaluate.py will ask for, each once, before it runs.
 
     evaluate.py takes the target types one after another, each in its own pool, and submits a comparison for every interface of
@@ -105,7 +125,7 @@ def comparisons_first(ost, workers):
             out = f'{detail}/{row["pdb_id"]}_{row["seed"]}_{row["sample"]}_{mode}_ost.json'
             jobs.setdefault(out, (row, ground_truth_dir, detail, mode))
 
-    evaluation.eval_by_ost, evaluation.eval_by_dockqv2 = collect, lambda *a, **k: None
+    evaluation.eval_by_ost, evaluation.eval_by_dockqv2 = capped(collect, workers, skip_ost), lambda *a, **k: None
     try:
         runpy.run_path("evaluate.py", run_name="__main__")
     finally:
@@ -128,10 +148,12 @@ def comparisons_first(ost, workers):
           f"{len(todo) - made} without output: evaluate.py tries those again)", flush=True)
 
 
-def capped(fn, workers):
+def capped(fn, workers, skip=()):
     """FoldBench's eval_by_ost or eval_by_dockqv2 with FOLDBENCH_WORKERS (or one per CPU) as its pool size, in place of its own
     default of 64 or 32: a comparison the first pass could not make is tried again there, and every one of those at once."""
     def call(target_df, target_type, evaluation_dir, ground_truth_dir, max_workers=None):
+        if target_type in skip:
+            return
         return fn(target_df, target_type, evaluation_dir, ground_truth_dir, max_workers=workers)
     return call
 
@@ -141,15 +163,27 @@ if __name__ == "__main__":
     ost = importlib.import_module("evaluation.eval_by_ost")      # (the module: the package names a function the same)
     if not callable(getattr(ost, "get_structure_value", None)):
         sys.exit("evaluation/eval_by_ost.py has no get_structure_value: not the FoldBench this kit was made for")
-    ost.get_structure_value = get_structure_value
+    screen = sys.argv[1:2] == ["--screen"]
+    skip_ost = DOCKQ_TASKS if screen else ()
+    if screen:
+        sys.argv.pop(1)
+        # A hand invocation must not leave reduced detail files in the full algorithm's cache.
+        algorithms = [v for k, v in zip(sys.argv, sys.argv[1:]) if k == "--algorithm_name"]
+        if algorithms != ["screen"] or any(s.startswith("--algorithm_name=") for s in sys.argv):
+            sys.exit("--screen requires a separate --algorithm_name screen")
+        ost.OST_COMPARE_STRUCTURE = screen_command(getattr(ost, "OST_COMPARE_STRUCTURE", None))
+        ost.get_structure_value = partial(get_structure_value, screen=True)
+    else:
+        ost.get_structure_value = get_structure_value
     sys.argv = ["evaluate.py", *sys.argv[1:]]
     workers = int(os.environ.get("FOLDBENCH_WORKERS", "0")) or \
         (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1)
     evaluation = sys.modules.get("evaluation")
-    if os.environ.get("FOLDBENCH_COMPARISONS_FIRST", "1") != "0" and callable(getattr(ost, "ost_evaluation", None)) \
-            and callable(getattr(evaluation, "eval_by_ost", None)) and callable(getattr(evaluation, "eval_by_dockqv2", None)):
-        comparisons_first(ost, workers)
     if callable(getattr(evaluation, "eval_by_ost", None)) and callable(getattr(evaluation, "eval_by_dockqv2", None)):
-        evaluation.eval_by_ost = capped(evaluation.eval_by_ost, workers)
+        if os.environ.get("FOLDBENCH_COMPARISONS_FIRST", "1") != "0" and callable(getattr(ost, "ost_evaluation", None)):
+            comparisons_first(ost, workers, skip_ost)
+        evaluation.eval_by_ost = capped(evaluation.eval_by_ost, workers, skip_ost)
         evaluation.eval_by_dockqv2 = capped(evaluation.eval_by_dockqv2, workers)
+    elif screen:
+        sys.exit("--screen requires FoldBench's eval_by_ost and eval_by_dockqv2")
     runpy.run_path("evaluate.py", run_name="__main__")

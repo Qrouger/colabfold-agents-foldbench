@@ -11,7 +11,8 @@ HERE = Path(__file__).resolve().parent
 # A stand-in FoldBench, shaped like 4273f68: evaluate.py calls eval_by_ost once per task with one row per interface and sample;
 # ost_evaluation skips a detail file that exists and otherwise "runs OpenStructure" (counted in runs.txt).
 OST = '''
-import os, json
+import os, json, threading
+log_lock = threading.Lock()
 def get_structure_value(*a):
     return (None,) * 8
 def ost_evaluation(args):
@@ -21,7 +22,8 @@ def ost_evaluation(args):
         return "exist"
     if os.environ.get("NO_OUTPUT") == row["pdb_id"]:      # (OpenStructure failed: no file, so evaluate.py tries it again)
         return None
-    with open(os.path.join(os.path.dirname(detail), "runs.txt"), "a") as f:
+    # Parallel workers can otherwise overwrite a log entry on Windows.
+    with log_lock, open(os.path.join(os.path.dirname(detail), "runs.txt"), "a") as f:
         f.write(os.path.basename(out) + "\\n")
     json.dump({"made": True}, open(out, "w"))
 def eval_by_ost(target_df, target_type, evaluation_dir, ground_truth_dir, max_workers=64):
