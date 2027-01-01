@@ -285,10 +285,16 @@ targets that exercise the changed code, or use one of the supplied lists.
 | `subset-quick.txt` | 17 | 91–592 | Easy targets for a first check |
 | `subset-long.txt` | 14 | 775–1,838 | Easy and medium targets for longer inputs |
 | `subset-smoke.txt` | 30 | 105–1,348 | Check the setup on a mix of targets |
+| [`rounds/subset-850.txt`](rounds/subset-850.txt) | 24 | 873–2,455 | All targets with at least 850 model tokens |
+| [`rounds/subset-900.txt`](rounds/subset-900.txt) | 22 | 900–2,455 | All targets with at least 900 model tokens |
+| [`rounds/subset-961.txt`](rounds/subset-961.txt) | 21 | 972–2,455 | All targets with at least 961 model tokens |
 | `subset.txt` | 150 | 72–2,455 | Full comparison |
 
-Check the actual dispatch. For lengths, match the 150 IDs in [the full list](subset.txt) to `model_tokens`
-in [the manifest](manifest.csv), which also contains the rest of FoldBench.
+The three length filters start with the 150 IDs in [the full list](subset.txt). They use `model_tokens`
+in [the manifest](manifest.csv) when present and `tokens` otherwise. For example, `7uyn-assembly1` has
+564 tokens before expansion and 972 after. Check the actual kernel launches too. A qualifying length
+alone does not guarantee that the model, precision and GPU use the changed code.
+
 The long list contains just two ligand targets, both easy. **A short check can reveal a regression
 but cannot establish accuracy.** The ligand loss above left
 the success rate of the five quick ligand targets untouched, and showed only as a small drop in their mean lDDT-PLI. Over all 19 easy
