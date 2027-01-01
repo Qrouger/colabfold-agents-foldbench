@@ -1,0 +1,12 @@
+pdb_id,pool,reason
+8ad2-assembly1,initial,Missing required cfdb_hits.a3m
+8c0h-assembly1,initial,No entry in the three catalogs
+8pni-assembly1,initial,No entry in the three catalogs
+8rxa-assembly1,initial,Protein sequence or copy count mismatch
+8wmt-assembly1,initial,Protein sequence or copy count mismatch
+8xnh-assembly1,initial,No entry in the three catalogs
+9fvt-assembly1,initial,Protein sequence or copy count mismatch
+8rp8-assembly1,previously exposed,Protein sequence or copy count mismatch
+8sfz-assembly1,previously exposed,Modified input outside eligibility
+8vvl-assembly1,previously exposed,Protein sequence or copy count mismatch
+9jf5-assembly1,previously exposed,Modified input outside eligibility

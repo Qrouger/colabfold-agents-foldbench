@@ -10,6 +10,8 @@ from December 8 stock. You need a GPU only to make new predictions.
   [Join the discussion](https://github.com/sokrypton/colabfold-agents#join-the-discussion).
 - **No GPU?** [Compare the saved scores](#compare-saved-scores-on-cpu) on CPU. For speed results, see the
   [timing benchmark](https://github.com/sokrypton/colabfold-agents/blob/main/BENCHMARK.md).
+- The [public archive panel](archive/README.md) adds 265 assemblies for exploratory comparisons.
+  It is separate from the 150 targets used in the accuracy rounds.
 
 ## 1. Get everything
 

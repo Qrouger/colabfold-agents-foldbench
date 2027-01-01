@@ -1,0 +1,46 @@
+{
+  "dev6": {
+    "count": 6,
+    "requests": 6,
+    "job_bytes": 7398143,
+    "source_bytes": 13685299,
+    "sources": 14,
+    "input_sha256": "c01c2c16cf594ab26772121bbf29fba1efcd634290af156e3dd5be25350ec057"
+  },
+  "dev15": {
+    "count": 15,
+    "requests": 22,
+    "job_bytes": 20274252,
+    "source_bytes": 37161536,
+    "sources": 59,
+    "input_sha256": "1f6aa7c97f13257d147addc7357f865d69f928903c274855dbb2305e6085876a"
+  },
+  "broad": {
+    "count": 192,
+    "requests": 231,
+    "job_bytes": 146633643,
+    "source_bytes": 304868795,
+    "sources": 512,
+    "input_sha256": "74bd456c74d84fb37783fc625cbb43746cd4b63c03d7486708ed64bb47266999"
+  },
+  "stress": {
+    "count": 52,
+    "requests": 65,
+    "job_bytes": 71052788,
+    "source_bytes": 115410632,
+    "sources": 161,
+    "input_sha256": "cbc232fa35bd40a365c1d26b9ec27eb4af7a1b41edb6a9bd0f11d3de2d12718c"
+  },
+  "prior7": {
+    "count": 7,
+    "requests": 7,
+    "source_bytes": 31809977,
+    "sources": 21
+  },
+  "overlap2": {
+    "count": 2,
+    "requests": 3,
+    "source_bytes": 5553894,
+    "sources": 7
+  }
+}
