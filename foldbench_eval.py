@@ -137,15 +137,151 @@ def comparisons_first(ost, workers, skip_ost=()):
         except (OSError, TypeError, ValueError):
             return 0
     todo = sorted(((out, j) for out, j in jobs.items() if not os.path.exists(out)), key=lambda oj: size(oj[1]), reverse=True)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        for f in [pool.submit(ost.ost_evaluation, j) for _, j in todo]:
-            try:
-                f.result()
-            except Exception:      # (evaluate.py meets the same input next and reports it its own way)
-                pass
+    real_evaluate = getattr(ost, "evaluate_structure", None)
+    procs = OstWorkers(workers) if todo and callable(real_evaluate) and \
+        os.environ.get("FOLDBENCH_OST_WORKERS", "1") != "0" else None
+    if procs:
+        ost.evaluate_structure = worker_evaluate_structure(ost, real_evaluate, procs)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            for f in [pool.submit(ost.ost_evaluation, j) for _, j in todo]:
+                try:
+                    f.result()
+                except Exception:      # (evaluate.py meets the same input next and reports it its own way)
+                    pass
+    finally:
+        if procs:
+            ost.evaluate_structure = real_evaluate
+            procs.close()
     made = sum(os.path.exists(out) for out, _ in todo)
     print(f"comparisons made first: {made} of {len(jobs)} ({len(jobs) - len(todo)} made before, {len(todo)} attempted, "
           f"{len(todo) - made} without output: evaluate.py tries those again)", flush=True)
+
+
+class OstWorkers:
+    """OpenStructure processes that stay up (ost_worker.py beside this file), so that a comparison does not pay OpenStructure's
+    start (about 0.6 s of the 1.1 s the smallest comparison takes). One per action and pool thread, started when first needed;
+    each forks a fresh child for every comparison (see ost_worker.py)."""
+    def __init__(self, n):
+        import threading
+        self.n, self.free, self.all, self.lock = n, {}, [], threading.Lock()
+        self.path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ost_worker.py")
+
+    def _queue(self, action):
+        import queue
+        with self.lock:
+            q = self.free.get(action)
+            if q is None:
+                q = self.free[action] = queue.Queue()
+                for _ in range(self.n):
+                    q.put(None)      # (a slot whose process starts on first use)
+            return q
+
+    def _start(self, action):
+        import subprocess
+        r_job, w_job = os.pipe()
+        r_rc, w_rc = os.pipe()
+        p = subprocess.Popen(["ost", self.path, action, str(r_job), str(w_rc)], pass_fds=(r_job, w_rc), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.close(r_job)
+        os.close(w_rc)
+        w = (p, os.fdopen(w_job, "w"), os.fdopen(r_rc, "r"))
+        with self.lock:
+            self.all.append(w)
+        return w
+
+    def run(self, action, argv):
+        q = self._queue(action)
+        w = q.get()
+        try:
+            if w is None:
+                w = self._start(action)
+        except BaseException:
+            q.put(None)
+            raise
+        p, jobs, rcs = w
+        try:
+            jobs.write(json.dumps({"argv": argv}) + "\n")
+            jobs.flush()
+            line = rcs.readline()
+            if not line:
+                raise RuntimeError(f"OpenStructure worker ended (exit {p.wait()})")
+            rc = json.loads(line)["rc"]
+        except BaseException:
+            self._stop(w)
+            q.put(None)
+            raise
+        q.put(w)
+        return rc
+
+    def _stop(self, w):
+        p, jobs, rcs = w
+        for f in (jobs, rcs):
+            try:
+                f.close()
+            except OSError:
+                pass
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+
+    def close(self):
+        for w in self.all:
+            self._stop(w)
+
+
+_UNSAFE = set("#*?[]$`'\"\\|&;<>(){}~!")
+
+
+def worker_evaluate_structure(ost, real, pool):
+    """FoldBench's evaluate_structure with the comparison run in a worker. The command is the one FoldBench formats; it goes to a
+    worker only when bash and the ost launcher would pass its words unchanged (no quoting, expansion or '#', which the launcher
+    splits on). Anything else, and a worker that fails, takes FoldBench's own subprocess, which then decides the result."""
+    import shlex
+    import subprocess
+
+    def evaluate_structure(pred, reference, outdir, executable="/bin/bash", mode="ligand"):
+        template = {"ligand": getattr(ost, "OST_COMPARE_LIGAND_STRUCTURE", None),
+                    "structure": getattr(ost, "OST_COMPARE_STRUCTURE", None)}.get(mode)
+        if template is not None and executable == "/bin/bash":
+            cmd = template.format(model_file=str(pred), reference_file=str(reference), output_path=os.path.join(outdir))
+            flat = cmd.replace("\\\n", " ")
+            words = flat.split()
+            if len(words) > 2 and words[0] == "ost" and not (_UNSAFE & set(flat)) and shlex.split(flat) == words:
+                try:
+                    rc = pool.run(words[1], words[2:])
+                    return subprocess.CompletedProcess(cmd, rc, b"", b"")
+                except Exception:
+                    pass
+        return real(pred, reference, outdir, executable=executable, mode=mode)
+    return evaluate_structure
+
+
+def residue_minima(real):
+    """DockQ v2's atom_distances_to_residue_distances (operations_nocy.py, the one it runs when its Cython module does not
+    load, as on Linux) without its loop over every pair of residues: the least atom distance of each residue pair, taken with
+    np.minimum.reduceat over the rows, then the columns. A least value does not depend on the order it is taken in, so the
+    matrix is the same number for number (NaN included: np.minimum keeps it, as .min() does), in the float64 matrix the loop
+    fills. Used only when every residue has atoms and the counts add up to the distance matrix exactly; anything else goes to
+    DockQ's own loop, which then decides what happens."""
+    import numpy as np
+
+    def atom_distances_to_residue_distances(atom_distances, atoms_per_res1, atoms_per_res2):
+        try:
+            d = atom_distances
+            n1 = np.asarray(atoms_per_res1)
+            n2 = np.asarray(atoms_per_res2)
+            ok = (isinstance(d, np.ndarray) and d.ndim == 2 and n1.ndim == 1 and n2.ndim == 1 and len(n1) and len(n2)
+                  and n1.dtype.kind in "iu" and n2.dtype.kind in "iu" and (n1 > 0).all() and (n2 > 0).all()
+                  and int(n1.sum()) == d.shape[0] and int(n2.sum()) == d.shape[1])
+        except Exception:
+            ok = False
+        if not ok:
+            return real(atom_distances, atoms_per_res1, atoms_per_res2)
+        s1 = np.concatenate(([0], np.cumsum(n1)[:-1]))
+        s2 = np.concatenate(([0], np.cumsum(n2)[:-1]))
+        return np.minimum.reduceat(np.minimum.reduceat(d, s1, axis=0), s2, axis=1).astype(np.float64)
+    return atom_distances_to_residue_distances
 
 
 def capped(fn, workers, skip=()):
@@ -186,4 +322,8 @@ if __name__ == "__main__":
         evaluation.eval_by_dockqv2 = capped(evaluation.eval_by_dockqv2, workers)
     elif screen:
         sys.exit("--screen requires FoldBench's eval_by_ost and eval_by_dockqv2")
+    nocy = sys.modules.get("evaluation.DockQv2.operations_nocy")
+    if nocy is not None and callable(getattr(nocy, "atom_distances_to_residue_distances", None)) and \
+            os.environ.get("FOLDBENCH_DOCKQ_MINIMA", "1") != "0":
+        nocy.atom_distances_to_residue_distances = residue_minima(nocy.atom_distances_to_residue_distances)
     runpy.run_path("evaluate.py", run_name="__main__")

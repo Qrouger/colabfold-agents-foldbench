@@ -339,6 +339,13 @@ env = {**os.environ, "PATH": ost + os.pathsep + os.environ.get("PATH", "")}
 # (OpenBind-0 seed 50: every value of every table and comparison) and the whole score takes a third of the time.
 for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):
     env.setdefault(k, "1")
+# OpenStructure's TM-score (bindings.WrappedMMAlign, about half of a comparison) from fastmm/build.sh's library when it is built:
+# OpenStructure 2.8.0's own US-align code, the same arithmetic, with each refinement step computed once per call. Every value
+# of every table and comparison is the same (OpenBind-0 seed 50: all 607 calls checked against the built-in one, FASTMM_CHECK=1).
+_fastmm = os.environ.get("FOLDBENCH_FASTMM_LIB") or os.path.join(HERE, "scorer", "fastmm", "libfastmm.so")
+if os.environ.get("FOLDBENCH_FASTMM", "1") != "0" and os.path.isfile(_fastmm):
+    env["FASTMM_LIB"] = _fastmm
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (os.path.join(HERE, "fastmm"), env.get("PYTHONPATH")) if p)
 py = os.path.join(ost, "python")
 r = subprocess.run([*evaluator, "--targets_dir", tdir, "--evaluation_dir", ev, "--algorithm_name", NAME,
                     "--ground_truth_dir", os.path.abspath(args.truth), "--targets", *present],
