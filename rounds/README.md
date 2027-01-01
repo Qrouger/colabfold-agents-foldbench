@@ -32,7 +32,7 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R21** | RTX PRO 6000 Blackwell Workstation Edition, 188 SM (OSYDEN) | IntelliFold-2 on the 96 GB card with packed inputs in both directions ([#1856](https://github.com/sokrypton/colabfold-cuda/pull/1856), rdk) | `--define=LF_MPFA_STATIC_PRIO_SM12=1 --define=LF_IF2_PRO188_SM12=1` | `intellifold2` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 500 to 505 |
 | **R22** | H100 80GB or H200 | Protenix-2, E5 probabilities in the value product ([#1889](https://github.com/sokrypton/colabfold-cuda/pull/1889), sacdallago) | `--define=LF_P2_PV8_E5=1` only, both builds at batch 59 below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 524 to 529 |
 | **R23** | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 biased triangle transition ([#2170](https://github.com/sokrypton/colabfold-cuda/pull/2170)) | `--define=LF_RF3_GT3_HACC=1` only, common source below | `rosettafold3` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 536 to 541 |
-| **R24** | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 shared row and column attention ([#2238](https://github.com/sokrypton/colabfold-cuda/pull/2238)) | `--define=LF_RF3_ROWCOL8=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 548 to 553 |
+| **R24**, done, passes | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 shared row and column attention ([#2238](https://github.com/sokrypton/colabfold-cuda/pull/2238)) | `--define=LF_RF3_ROWCOL8=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 548 to 553 |
 
 R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23 and R24 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
@@ -284,6 +284,17 @@ Report all three checks above, both ligand comparisons, coverage, retries and pe
 Separately report which jobs used the new path and their scores. Short controls stay in the full panel.
 Earlier engineering checks are outside this panel. On a miss add seeds 554 to 559 in both arms,
 show each half and decide on all twelve pooled. No third round. Keep the option off until reviewed.
+
+**R24 passed on the first six seeds.** [TAMARIND](https://github.com/sokrypton/colabfold-agents/issues/127#issuecomment-8284955004)
+completed all 150 targets in both builds for seeds 548 to 553. We recomputed the three checks from the
+[score tables](https://github.com/azam-huss/colabfold-cuda/releases/tag/rf3-2238-r24-foldbench-tables).
+Mean DockQ changed by −0.00042 [−0.00647, +0.00679] across 828 paired interface results on 88 targets.
+Ligand success changed by zero percentage points for both the top sample (185 pairs, [−1.61, +1.62])
+and all five (929 pairs, [−0.86, +0.75]). The intervals resample whole targets.
+
+The shared kernel ran on 79 targets at every seed. On those alone the mean DockQ change was −0.00062
+[−0.00959, +0.01061]. A profiled batch failed on the reference. Both arms used fresh unprofiled
+`--no-batch` runs for scoring. This result covers dense RoseTTAFold-3 with `--fp8 --approx=2` on H100.
 
 ## Report
 
