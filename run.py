@@ -253,7 +253,8 @@ def main(argv=None):
         "seeds": args.seeds or "the input's",
         "settings": args.settings,
         "extra": extra,
-        "env": {k: v for k, v in sorted(os.environ.items()) if k.startswith(("AF3_", "LF_"))},
+        # #2220 and its Ada port can switch QK rank at runtime in a single build.
+        "env": {k: v for k, v in sorted(os.environ.items()) if k.startswith(("AF3_", "LF_")) or k == "FG2R_QK16"},
         "subset": os.path.basename(args.subset),
         "batch": args.batch,      # (the same bytes either way, so a run can be resumed with or without it)
     }

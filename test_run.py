@@ -83,6 +83,30 @@ class ResumeTests(unittest.TestCase):
         with (folder / "status.csv").open(newline="") as f:
             self.assertEqual([(r["pdb_id"], r["exit"]) for r in csv.DictReader(f)], [("T1", "binary-changed")])
 
+    def test_qk16_mode_is_part_of_the_run(self):
+        folder = self.root / "folds"
+        binary = self.root / "cf-af3"
+        binary.write_text("fixture")
+        subset = self.root / "subset.txt"
+        subset.write_text("T1\n")
+        (self.root / "manifest.csv").write_text("pdb_id,tokens\nT1,10\n")
+        pred = folder / "pred/T1"
+        pred.mkdir(parents=True)
+        (pred / "T1.cif").write_text("fold")
+        args = [f"--data={self.root}", f"--subset={subset}", f"--run={folder}", f"--binary={binary}", "--model=x", "--no-batch"]
+        with mock.patch.object(run, "_sh", return_value=None), mock.patch.object(run, "_gpu", return_value=None), \
+             mock.patch.object(run.subprocess, "run") as fold, mock.patch("sys.stdout", new=io.StringIO()):
+            with mock.patch.dict("os.environ", {"FG2R_QK16": "0"}), self.assertRaises(SystemExit) as stop:
+                run.main(args)
+            self.assertEqual(stop.exception.code, 0)
+            meta = folder / "run.json"
+            before = meta.read_bytes()
+            self.assertEqual(json.loads(before)["env"]["FG2R_QK16"], "0")
+            with mock.patch.dict("os.environ", {"FG2R_QK16": "1"}), self.assertRaisesRegex(SystemExit, "different env"):
+                run.main(args)
+            self.assertEqual(meta.read_bytes(), before)
+            fold.assert_not_called()
+
     def test_retry_or_extension_invalidates_the_old_evaluation(self):
         folder = self.root / "folds"
         binary = self.root / "cf-af3"
