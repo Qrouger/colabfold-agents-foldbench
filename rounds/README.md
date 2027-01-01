@@ -34,8 +34,9 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R23** | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 biased triangle transition ([#2170](https://github.com/sokrypton/colabfold-cuda/pull/2170)) | `--define=LF_RF3_GT3_HACC=1` only, common source below | `rosettafold3` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 536 to 541 |
 | **R24**, done, passes | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 shared row and column attention ([#2238](https://github.com/sokrypton/colabfold-cuda/pull/2238)) | `--define=LF_RF3_ROWCOL8=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 548 to 553 |
 | **R25**, open | H100 80 GB, 132 SMs (TAMARIND) | Protenix-2 wide attention input with 16-bit sums ([#2132](https://github.com/sokrypton/colabfold-cuda/pull/2132)) | `--define=LF_P2_GIN256_HACC=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 560 to 565 |
+| **R26**, open | RTX 4090 (RDK) | RoseTTAFold-3 diffusion feed-forward layers in 8 bits ([#2325](https://github.com/sokrypton/colabfold-cuda/pull/2325), [#2276](https://github.com/sokrypton/colabfold-cuda/pull/2276)) | `--define=LF_DIFF_NORES_ADA_APPROX=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 572 to 577 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24 and R25 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25 and R26 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -110,9 +111,9 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571, for R26 six, 578 to 583), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
-Only R10 and R18 use bond lengths to decide the result.
+Only R10, R18 and R26 use bond lengths to decide the result.
 
 **R10, fixed 2026-12-30 08:50 UTC.** Apply these rules to the six paired seeds pooled across all 150 targets.
 If any check fails, add the six reserve seeds in both arms and judge all twelve together. Report each half too. No third round.
@@ -313,6 +314,21 @@ the top sample and over all five samples. Count overflow retries in both arms an
 If any check misses, run 566 to 571 on both arms, report each half separately and decide on all twelve paired seeds together.
 No third round. Only the trunk changes, so no bond check. A pass applies to Protenix-2 in dense `--no-fp8 --approx=2` on Hopper
 alone. Before the switch goes on it will be limited to dense jobs, because it also changes the output when sparse attention is allowed.
+
+**R26, fixed 2027-01-01 22:01 UTC, before any fold of its seeds.** Build both arms from [Batch 77](https://github.com/sokrypton/colabfold-cuda/commit/b4070788f9e4321c9bce42bce950df7350565803)
+with [cpp 27e5c37cc](https://github.com/sokrypton/colabfold-cpp/commit/27e5c37cc40d72fa80fadb98c8b6a0b6259ab210) for sm_89.
+Change only `LF_DIFF_NORES_ADA_APPROX` from 0 to 1. The two programs of [RDK's timing](https://github.com/sokrypton/colabfold-cuda/pull/2325#issuecomment-8291909443)
+can be used: whole folds ran 3.4, 1.1 and 0.6% faster at 400, 1,000 and 1,400 tokens, and its checks of the kernels, of repeated
+folds and of plain `--fp8` stand for this round.
+
+Use `--settings=--defaults` and `--fp8 --approx=2`, without `--spatt`. Give one `--seeds=N` per run and fresh directory, on the same
+card for both arms of a seed. Apply the same three checks as R2 to all 150 targets, pooling seeds 572 to 577. Check ligand success for
+the top sample and over all five samples. This changes the denoiser: run `bonds.py` on both arms before removing structures. The arm's
+C–N bond length SD must be at most 1.10 times the baseline's and the means within 0.002 Å, or R26 misses whatever DockQ says.
+A target too large for the card fails on both sides and is left out of both: name it. Count overflow retries in both arms.
+If any check misses, run 578 to 583 on both arms, report each half separately and decide on all twelve paired seeds together.
+No third round. A pass applies to RoseTTAFold-3 in dense `--fp8 --approx=2` on Ada (sm_89) with five samples. Folds with one sample
+keep the old path, since an earlier run with one was 0.8% slower at 400 tokens.
 
 ## Report
 
