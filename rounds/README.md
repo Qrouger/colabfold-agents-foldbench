@@ -33,10 +33,12 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R22** | H100 80GB or H200 | Protenix-2, E5 probabilities in the value product ([#1889](https://github.com/sokrypton/colabfold-cuda/pull/1889), sacdallago) | `--define=LF_P2_PV8_E5=1` only, both builds at batch 59 below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 524 to 529 |
 | **R23** | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 biased triangle transition ([#2170](https://github.com/sokrypton/colabfold-cuda/pull/2170)) | `--define=LF_RF3_GT3_HACC=1` only, common source below | `rosettafold3` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 536 to 541 |
 | **R24**, done, passes | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 shared row and column attention ([#2238](https://github.com/sokrypton/colabfold-cuda/pull/2238)) | `--define=LF_RF3_ROWCOL8=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 548 to 553 |
-| **R25**, open | H100 80 GB, 132 SMs (TAMARIND) | Protenix-2 wide attention input with 16-bit sums ([#2132](https://github.com/sokrypton/colabfold-cuda/pull/2132)) | `--define=LF_P2_GIN256_HACC=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 560 to 565 |
+| **R25**, done: passes | H100 80 GB, 132 SMs (TAMARIND) | Protenix-2 wide attention input with 16-bit sums ([#2132](https://github.com/sokrypton/colabfold-cuda/pull/2132)) | `--define=LF_P2_GIN256_HACC=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 560 to 565 |
 | **R26**, open | RTX 4090 (RDK) | RoseTTAFold-3 diffusion feed-forward layers in 8 bits ([#2325](https://github.com/sokrypton/colabfold-cuda/pull/2325), [#2276](https://github.com/sokrypton/colabfold-cuda/pull/2276)) | `--define=LF_DIFF_NORES_ADA_APPROX=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 572 to 577 |
+| **R27**, open | H100 80 GB, 132 SMs | Boltz-2 row and column attention from one read of the pair ([#2134](https://github.com/sokrypton/colabfold-cuda/pull/2134)) | `--define=LF_B2_ROWCOL8=1` only, common source below | `boltz2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 584 to 589 |
+| **R28**, open | H100 80 GB, 132 SMs | Protenix-2 pair transition with finer live-unit steps ([#2326](https://github.com/sokrypton/colabfold-cuda/pull/2326)) | `--define=LF_LIVE_UNITS_256_GRAN=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 596 to 601 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25 and R26 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27 and R28 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -111,7 +113,7 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571, for R26 six, 578 to 583), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571, for R26 six, 578 to 583, for R27 six, 590 to 595, for R28 six, 602 to 607), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
 Only R10, R18 and R26 use bond lengths to decide the result.
 
@@ -329,6 +331,42 @@ A target too large for the card fails on both sides and is left out of both: nam
 If any check misses, run 578 to 583 on both arms, report each half separately and decide on all twelve paired seeds together.
 No third round. A pass applies to RoseTTAFold-3 in dense `--fp8 --approx=2` on Ada (sm_89) with five samples. Folds with one sample
 keep the old path, since an earlier run with one was 0.8% slower at 400 tokens.
+
+**R25 passed on the first six seeds.** [TAMARIND](https://github.com/sokrypton/colabfold-agents/issues/127#issuecomment-8292636924) completed all 150 targets
+in both builds. We recomputed the checks from the [score tables](https://github.com/azam-huss/colabfold-cuda/releases/tag/p2-2132-r25-foldbench-tables).
+Mean DockQ changed by −0.0006 [−0.0055, +0.0037] across 828 paired interface results on 88 targets. Ligand success changed by
+zero percentage points for the top sample (186 pairs, [−1.6, +1.6]) and by +0.5 for all five (930 pairs, [−0.2, +1.6]). The intervals
+resample whole targets. No overflow retry in either arm. The switch is on from Batch 79, for dense `--no-fp8 --approx=2` on one Hopper card.
+
+**R27, fixed 2027-01-01 23:22 UTC, before any fold of its seeds.** Build both arms from [Batch 79](https://github.com/sokrypton/colabfold-cuda/commit/1e8a0d4edec0f08587e0163e7d3eb2e7ffc0c560)
+with [cpp 449756502](https://github.com/sokrypton/colabfold-cpp/commit/449756502bc359582e10eabac1369f7e3f4ac02c).
+Change only `LF_B2_ROWCOL8` from 0 to 1, with the same compiler and libraries for both. Record the compiler, card, binary IDs, kit
+revision and complete flags. The author timed whole folds 1.5 to 2.0% faster at 600 to 1,400 tokens on Batch 68.
+
+Before scoring, check at 400 and 1,000 tokens that `goutTrans3BothK` runs only in the enabled arm, that the two builds give different
+files and that each build repeats its own. Check that they give the same files at 384 tokens, and at 400 with `--no-fp8 --approx=2`.
+Report any failed check before going on.
+
+Use `--settings=--defaults` and `--fp8 --approx=2`, without `--spatt`. Give one `--seeds=N` per run and fresh directory, on the same
+card for both arms of a seed. Apply the same three checks as R2 to all 150 targets, pooling seeds 584 to 589. Check ligand success for
+the top sample, and over all samples if there is more than one. Count overflow retries in both arms and name the targets. They do not
+decide. Report the targets of 385 tokens and more separately as well: the shorter ones should not change. If any check misses, run
+590 to 595 on both arms, report each half separately and decide on all twelve paired seeds together. No third round. Only the trunk
+changes, so no bond check. A pass applies to Boltz-2 in dense `--fp8 --approx=2` on Hopper alone, and the switch will be limited to that.
+
+**R28, fixed 2027-01-01 23:22 UTC, before any fold of its seeds.** Build both arms from [Batch 79](https://github.com/sokrypton/colabfold-cuda/commit/1e8a0d4edec0f08587e0163e7d3eb2e7ffc0c560)
+with [cpp 449756502](https://github.com/sokrypton/colabfold-cpp/commit/449756502bc359582e10eabac1369f7e3f4ac02c).
+Change only `LF_LIVE_UNITS_256_GRAN` from 0 to 1, with the same compiler and libraries for both. Record the same facts as for R27.
+On an H100 the trunk ran 0.4 to 1.5% faster at 200 to 1,400 tokens in 16 bits.
+
+Before scoring, check at 400 and 1,000 tokens that the two builds give different files and that each build repeats its own. Check at 400
+tokens that they give the same files with plain `--no-fp8`. Report any failed check before going on.
+
+Use `--settings=--defaults` and `--no-fp8 --approx=2`, without `--spatt`. Give one `--seeds=N` per run and fresh directory, on the same
+card for both arms of a seed. Apply the same three checks as R2 to all 150 targets, pooling seeds 596 to 601. Check ligand success for
+the top sample and over all five samples. Count overflow retries as in R27. If any check misses, run 602 to 607 on both arms, report
+each half separately and decide on all twelve paired seeds together. No third round. Only the trunk changes, so no bond check. A pass
+applies to Protenix-2 in dense `--no-fp8 --approx=2` on Hopper alone. The 8-bit mode would need its own score.
 
 ## Report
 
