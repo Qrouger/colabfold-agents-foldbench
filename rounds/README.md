@@ -44,10 +44,12 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R33**, passed, result below | A100 40 or 80 GB, one card type throughout (RDK) | RoseTTAFold-3 pair attention in tiles of 64 keys, as R29 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=4` only, source of R29 | `rosettafold3` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 632 to 637 |
 | **R34**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1 pair attention with rank-32 queries and keys, after R17 ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674)) | `--define=LF_BILINEAR_QK_D32=1` only, source of R29 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 668 to 679, all twelve |
 | **R36**, passed, result below | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
+| **R37**, passed, result below | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W (MASON) | OpenDDE's 8-bit pair attention in tiles of 128 keys ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15) | `--define=LF_DDE_UNLOCK_SM12=1 --define=LF_WIDE_F8L128_SM12=2` and its five prerequisites (`LF_FG2RL2_RR4_SM12`, `LF_MOL1_F8L128_SM12`, `LF_MOL1_F8L128_VT8_SM12`, `LF_MOL1_F8L128_VT8_PAD16_SM12`, `LF_MXFP8_GRID_1PBIG_EXT_SM12`, all 1), source of Batch 81 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 692 to 697 |
+| **R38**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | the same for Protenix-2 | `--define=LF_WIDE_F8L128_SM12=1` and the same five | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 704 to 709, after a miss 722 to 727 |
 | **R39**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1's 256-channel pair projection with FP16 sums, queries and gates stored as bytes from 400 tokens ([#2367](https://github.com/sokrypton/colabfold-cuda/pull/2367), azam-huss) | `--define=LF_CHAI_GIN256_HACC=1 --define=LF_CHAI_GIN256_QBYTES=1`, source of Batch 82 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 740 to 745, after a miss 746 to 751 |
 | **R41**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, one card type throughout | Chai-1's 8-bit pair attention with rank-32 queries and keys from 768 tokens ([#2371](https://github.com/sokrypton/colabfold-cuda/pull/2371), RDK) | `--define=LF_CHAI_QK32_SM12=1` only, source of Batch 82 | `chai1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 752 to 757, after a miss 758 to 763 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R39 and R41 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39 and R41 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -84,6 +86,16 @@ OpenBind-0 in dense `--no-fp8 --approx=2` on A100 cards.
 success 67.2% in both builds. No overflow retries. 27 targets changed. The other three of the 30 have fewer than 768 tokens as Boltz-2
 counts them. Recomputed here from the [published tables](https://gist.github.com/sokrypton/e09a56e8993bde871c66b15bd9f3e0eb). The switch goes
 on in batch 81, for Boltz-2 in dense `--no-fp8 --approx=2` on A100 cards.
+
+**R37, result** (six seeds, 692 to 697, folded here on RTX PRO 6000 Server cards): passed. Mean DockQ over all targets -0.0030
+[-0.0146, +0.0052], 828 pairs. Ligand success of the top sample 58.1 to 57.5%, -0.5 points [-4.8, +3.8], over all five -0.8 [-3.4, +1.4].
+C–N bond length SD 0.0259 Å in both builds. No failed target. 8vyl (1,033 tokens) lost 0.31 on average, because two of its six seeds ended
+in a second arrangement with a ranking score near 0.62 in place of 0.83. That is not new: 25 of 134 earlier OpenDDE runs of other builds,
+`main` among them, ended there too. Whole warm folds of 400 to 1,400 tokens take 14 to 18% less time. The rules of R37 and R38 were written
+before their first fold but, by an oversight, not published here until now: all 150 targets, the whole 95% interval of the change in mean
+DockQ above -0.02 and not entirely below 0, that of ligand success of the top sample not entirely below 0, and after a miss six more seeds
+in both arms (698 to 703 for R37, 722 to 727 for R38) with all twelve deciding. Bond lengths are reported and do not decide. The switch goes
+on in batch 83 for OpenDDE in dense `--fp8 --approx=2` on cards with 188 SMs.
 
 **R36, result** (twelve seeds, 680 to 691, folded by OSYDEN on an RTX PRO 6000 Workstation at 450 W): passed. Mean DockQ over all targets
 -0.00009 [-0.00018, +0.00001], 1,656 pairs, and no pair moved across the acceptable line. No ligand result changed: success 63.7% in both
