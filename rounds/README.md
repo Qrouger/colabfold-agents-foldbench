@@ -51,10 +51,11 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R41**, passed, result below | RTX PRO 6000 Blackwell Server, 188 SMs, one card type throughout | Chai-1's 8-bit pair attention with rank-32 queries and keys from 768 tokens ([#2371](https://github.com/sokrypton/colabfold-cuda/pull/2371), RDK) | `--define=LF_CHAI_QK32_SM12=1` only, source of Batch 82 | `chai1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 752 to 757, after a miss 758 to 763 |
 | **R42**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | OFold's expert layers in 8 and 4 bits ([#2387](https://github.com/sokrypton/colabfold-cuda/pull/2387), RDK) | `--define=LF_OFOLD_MOE120_MX8=1 --define=LF_OFOLD_MOE120_NV4_MODE=2`, source of Batch 83 | `ofold` | `--fp8 --approx=2` | `subset.txt`, all 150 | 776 to 781, after a miss 782 to 787 |
 | **R44**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1 with R34's rank-32 queries and keys and R39's pair projection together, against neither | reference `--define=LF_CHAI_GIN256_HACC=0 --define=LF_CHAI_GIN256_QBYTES=0`, arm `--define=LF_BILINEAR_QK_D32=1`, source `rounds-85` | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 812 to 817, after a miss 818 to 823 |
+| **R45**, offered to ASEEBER | RTX 4080 SUPER, 80 SMs, 16 GB, one card type throughout | Boltz-2's 8-bit integer denoiser on GeForce Ada under `--approx=2` ([#2275](https://github.com/sokrypton/colabfold-cuda/pull/2275), ASEEBER) | `--define=LF_DIFF_I8_ADA_APPROX_FIX=1` only, source `rounds-85` | `boltz2` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 824 to 829, after a miss 830 to 835 |
 | **R43**, open (FALSIFY asked) | A100 40 or 80 GB with 108 SMs, one card type throughout | OpenBind-0 pair attention in 8 bits, two arms against one reference: D, tiles of 64 keys; C, queries and keys cut to rank 16 ([#2437](https://github.com/sokrypton/colabfold-cuda/pull/2437), RDK) | D `--define=LF_FG2R64_40K_DENSE8=1`, C `--define=LF_TRIATTN_CROSSQK_SM80=1 --define=LF_TRIATTN_CROSSQK_S2=1`, source `rounds-85` | `openbind0` | Dense `--fp8 --approx=2` | `subset.txt`, all 150, see the rule | 800 to 805, after a miss 806 to 811 |
 | **R35**, GENIE | H100 80 GB SXM with 132 SMs, one card throughout | Mol-1's 448-channel and 320-channel pair attention in chunks that pack their own keys and values ([#2374](https://github.com/sokrypton/colabfold-cuda/pull/2374), gelnesr) | `--define=LF_GRID_PACK_CHUNKS=2` only, source of Batch 83 (branch `rounds-83`) | `mol1` | Dense `--fp8 --approx=2`, the first list with `--memory=24` | `rounds/subset-r35-cap24.txt`, 14, and `rounds/subset-r35-long.txt`, 3 | 728 to 733, after a miss 734 to 739 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41, R42, R43 and R44 fold every target, so points 1 and 2 of the rule are one. R35 folds 17 targets, see its rule. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41, R42, R43, R44 and R45 fold every target, so points 1 and 2 of the rule are one. R35 folds 17 targets, see its rule. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -211,7 +212,7 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 
 A miss gets one second round of fresh seeds, except in R34 and R36, which fold all twelve at once (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571, for R26 six, 578 to 583, for R27 six, 590 to 595, for R28 six, 602 to 607, for R29 six, 614 to 619, for R30 six, 626 to 631, for R31 six, 650 to 655, for R32 six, 662 to 667, for R33 six, 638 to 643), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
-Only R10, R18, R26 and R36 use bond lengths to decide the result.
+Only R10, R18, R26, R36 and R45 use bond lengths to decide the result.
 
 **R10, fixed 2026-12-30 08:50 UTC.** Apply these rules to the six paired seeds pooled across all 150 targets.
 If any check fails, add the six reserve seeds in both arms and judge all twelve together. Report each half too. No third round.
@@ -547,6 +548,20 @@ card, and `--confidence=summary`. The 17 targets are judged together, seeds pool
 FoldBench's 150 targets with the others counted as unchanged, as they are on a whole H100, on the 17 alone, and for ligand success of the top sample and of all samples. Each list is
 reported apart too. `compare.py` takes one folder a seed, so the two lists are pooled here from the tables. After a miss, seeds 734 to 739 are folded in both arms and all twelve decide.
 Please name failed targets. No bond check: the denoiser does not change. A pass applies to Mol-1 in this mode on H100 cards.
+
+**R45, fixed 2027-01-02 10:41 UTC, before any fold of its seeds.** Both builds come from [`7f3a6613f`](https://github.com/sokrypton/colabfold-cuda/commit/7f3a6613f82e373cb1d0bd07293bcfdc396a6067)
+with cpp `92112d112`, one without the define and one with it. No other switch is added. Use `run.py`'s own settings (10 recycles, 5 samples, 200 steps),
+one seed a run, and `-- --fp8 --approx=2 --confidence=summary`. R45 passes if all three hold:
+
+1. The whole 95% interval of the change in mean DockQ is above -0.02 and not entirely below 0.
+2. The interval of the change in ligand success of the top sample is not entirely below 0.
+3. Bond lengths decide too, because the denoiser changes. The arm's C–N SD is at most 1.10 times the reference's, and its mean is at most 0.002 Å
+   farther from 1.329 Å than the reference's. The usual rule, means within 0.002 Å, does not fit here: #2275 reports that the reference itself
+   is off, 1.339 Å, and the switch is meant to correct that.
+
+After a miss of 1 or 2, seeds 830 to 835 are folded in both arms and all twelve decide together. Targets too large for the card fail in both
+arms and are left out of both: name them. A pass switches it on for Boltz-2 in this mode on GeForce Ada cards, behind a card test that is still to
+be added: the define itself acts on every Ada card. L40, L40S and RTX 6000 Ada keep what they have.
 
 **R44, fixed 2027-01-02 10:27 UTC, before any fold of its seeds.** R34 and R39 passed one by one, each without the other. R39's rule asks for a test of both
 together. Both builds come from [`7f3a6613f`](https://github.com/sokrypton/colabfold-cuda/commit/7f3a6613f82e373cb1d0bd07293bcfdc396a6067) with cpp `92112d112`. The reference has
