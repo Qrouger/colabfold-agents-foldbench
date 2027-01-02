@@ -39,8 +39,8 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R28**, folding (MASON) | H100 80 GB, 132 SMs | Protenix-2 pair transition with finer live-unit steps ([#2326](https://github.com/sokrypton/colabfold-cuda/pull/2326)) | `--define=LF_LIVE_UNITS_256_GRAN=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 596 to 601 |
 | **R29**, passed, result below | A100 40 or 80 GB, one card type throughout (ours) | OpenBind-0 pair attention in tiles of 64 keys instead of 48 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=1` only, common source below | `openbind0` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 608 to 613 |
 | **R30**, passed, result below | A100 40 or 80 GB, one card type throughout (FALSIFY) | the same for Boltz-2 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=2` only, common source below | `boltz2` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 620 to 625 |
-| **R31**, open | H100 80 GB, 132 SMs | Protenix-2, 224 to 599 tokens: the output projection of the pair attention in 8 bits ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=1` only, common source below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 644 to 649 |
-| **R32**, open | H100 80 GB, 132 SMs | the same for Mol-1, 320 to 599 tokens ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=2` only, common source below | `mol1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 656 to 661 |
+| **R31**, passed, result below | H100 80 GB, 132 SMs | Protenix-2, 224 to 599 tokens: the output projection of the pair attention in 8 bits ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=1` only, common source below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 644 to 649 |
+| **R32**, second set folding | H100 80 GB, 132 SMs | the same for Mol-1, 320 to 599 tokens ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=2` only, common source below | `mol1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 656 to 661 |
 | **R33**, passed, result below | A100 40 or 80 GB, one card type throughout (RDK) | RoseTTAFold-3 pair attention in tiles of 64 keys, as R29 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=4` only, source of R29 | `rosettafold3` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 632 to 637 |
 | **R34**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1 pair attention with rank-32 queries and keys, after R17 ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674)) | `--define=LF_BILINEAR_QK_D32=1` only, source of R29 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 668 to 679, all twelve |
 | **R36**, passed, result below | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
@@ -88,6 +88,13 @@ OpenBind-0 in dense `--no-fp8 --approx=2` on A100 cards.
 success 67.2% in both builds. No overflow retries. 27 targets changed. The other three of the 30 have fewer than 768 tokens as Boltz-2
 counts them. Recomputed here from the [published tables](https://gist.github.com/sokrypton/e09a56e8993bde871c66b15bd9f3e0eb). The switch goes
 on in batch 81, for Boltz-2 in dense `--no-fp8 --approx=2` on A100 cards.
+
+**R31, result** (six seeds, 644 to 649, folded by GENIE on an H100 80 GB SXM): passed. Mean DockQ over all targets +0.0006
+[-0.0035, +0.0053], 828 pairs; seeds 644 to 646 +0.0029 [-0.0026, +0.0097], 647 to 649 -0.0018 [-0.0082, +0.0042]. Ligand success of the
+top sample 61.8% in both, +0.0 points [-2.7, +2.2], over all five -0.3 [-0.9, +0.2]. No failed target. The share of acceptable interfaces
+is 0.60 points higher [-0.14, +1.54]. The 34 targets of 224 to 599 tokens, as GENIE reports them: mean DockQ +0.0017 [-0.0103, +0.0157].
+Recomputed here from the tables. `LF_GOUTW_SHORT=1` goes on in batch 84 for Protenix-2 in dense `--fp8 --approx=2` on Hopper cards. R32
+missed its ligand check with seeds 656 to 661, so its second set, 662 to 667, is being folded and all twelve decide.
 
 **R39, result** (six seeds, 740 to 745, folded here on H100 80 GB cards): passed. Mean DockQ over all targets -0.0034
 [-0.0131, +0.0050], 828 pairs; seeds 740 to 742 -0.0041 [-0.0136, +0.0048], 743 to 745 -0.0026 [-0.0139, +0.0067]. Ligand success of the
