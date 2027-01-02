@@ -50,8 +50,9 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R40**, AZML-NEON | RTX 5090, 170 SMs, one card throughout | OpenDDE's 8-bit pair attention in tiles of 128 keys, as in R37 ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15, timed on this card by ramithuh) | `--define=LF_WIDE_F8_MODELS_SM12=2` only, source of Batch 82 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 764 to 769, after a miss 770 to 775 |
 | **R41**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, one card type throughout | Chai-1's 8-bit pair attention with rank-32 queries and keys from 768 tokens ([#2371](https://github.com/sokrypton/colabfold-cuda/pull/2371), RDK) | `--define=LF_CHAI_QK32_SM12=1` only, source of Batch 82 | `chai1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 752 to 757, after a miss 758 to 763 |
 | **R42**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | OFold's expert layers in 8 and 4 bits ([#2387](https://github.com/sokrypton/colabfold-cuda/pull/2387), RDK) | `--define=LF_OFOLD_MOE120_MX8=1 --define=LF_OFOLD_MOE120_NV4_MODE=2`, source of Batch 83 | `ofold` | `--fp8 --approx=2` | `subset.txt`, all 150 | 776 to 781, after a miss 782 to 787 |
+| **R35**, GENIE | H100 80 GB SXM with 132 SMs, one card throughout | Mol-1's 448-channel and 320-channel pair attention in chunks that pack their own keys and values ([#2374](https://github.com/sokrypton/colabfold-cuda/pull/2374), gelnesr) | `--define=LF_GRID_PACK_CHUNKS=2` only, source of Batch 83 (branch `rounds-83`) | `mol1` | Dense `--fp8 --approx=2`, the first list with `--memory=24` | `rounds/subset-r35-cap24.txt`, 14, and `rounds/subset-r35-long.txt`, 3 | 728 to 733, after a miss 734 to 739 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41 and R42 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41 and R42 fold every target, so points 1 and 2 of the rule are one. R35 folds 17 targets, see its rule. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -502,6 +503,26 @@ retries. It passes if the whole 95% interval of the change in mean DockQ is abov
 change in ligand success of the top sample is not entirely below 0. After a miss, seeds 770 to 775 are folded in both arms and all twelve
 decide together. Bond lengths are reported and do not decide. A pass applies to OpenDDE in this mode on cards with 170 SMs. ramithuh
 measured 19.7 to 22.3% less time for whole warm folds of 400 to 1,033 tokens.
+
+**R35, fixed 2027-01-02 07:57 UTC, before any fold of its seeds.** Build both arms for sm_90a from
+[`1890a5723`](https://github.com/sokrypton/colabfold-cuda/commit/1890a572386b21e55a51b61344541ce37f76e309) (branch `rounds-83`) with
+[cpp 92112d112](https://github.com/sokrypton/colabfold-cpp/commit/92112d112ac5a74dddc494df6fc647b68d494aca) and change only
+`LF_GRID_PACK_CHUNKS`, from 0 to 2, with the same compiler and libraries for both. The switch acts only where the pair attention is done in
+chunks. On an 80 GB card that starts near 1,840 tokens, on a smaller one earlier. So two lists are folded, in run folders of their own:
+
+- `rounds/subset-r35-cap24.txt`, 14 targets of 972 to 1,860 tokens (7uyn is 564 for Mol-1), with `--memory=24`, which stands for a card short of memory.
+- `rounds/subset-r35-long.txt`, 3 targets of 1,838 to 2,455 tokens, without `--memory`.
+
+The lists were chosen from one fold with seed 1 of the 21 targets of 961 tokens and more: these are the ones whose files change. With 24 GB, 8jgg and
+8wt6 do not fit and 8vyl, 7z2m and 8w8l keep their files. 8z9q and 8oqr need more than 24 GB. Shorter targets were not tried with 24 GB, and some may change there too.
+With the whole card 8psz (1,591 tokens) keeps its files, and shorter targets need less room. Before the round, fold 8rzk from the first list and 8wt6 from the
+second once more with seed 1 in both arms, each twice, and check that a build repeats its own files and that the two builds differ.
+
+Use `--settings=--defaults` and `--fp8 --approx=2`, without `--spatt`, one `--seeds=N` a run and a fresh directory, both arms of a seed on the same
+card, and `--confidence=summary`. The 17 targets are judged together, seeds pooled. It passes if the three points of the rule above hold: over
+FoldBench's 150 targets with the others counted as unchanged, as they are on a whole H100, on the 17 alone, and for ligand success of the top sample and of all samples. Each list is
+reported apart too. `compare.py` takes one folder a seed, so the two lists are pooled here from the tables. After a miss, seeds 734 to 739 are folded in both arms and all twelve decide.
+Please name failed targets. No bond check: the denoiser does not change. A pass applies to Mol-1 in this mode on H100 cards.
 
 **R42, fixed 2027-01-02 06:20 UTC, before any fold of its seeds.** Both arms from one source and compiler, changing only the two switches. Both
 are folded with `--fp8 --approx=2`; the reference keeps OFold's 16-bit path there, and the arm gives the reference's files in every other
