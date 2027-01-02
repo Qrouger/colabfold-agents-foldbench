@@ -35,7 +35,7 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R24**, done, passes | H100 80 GB, 132 SMs (TAMARIND) | RoseTTAFold-3 shared row and column attention ([#2238](https://github.com/sokrypton/colabfold-cuda/pull/2238)) | `--define=LF_RF3_ROWCOL8=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 548 to 553 |
 | **R25**, done: passes | H100 80 GB, 132 SMs (TAMARIND) | Protenix-2 wide attention input with 16-bit sums ([#2132](https://github.com/sokrypton/colabfold-cuda/pull/2132)) | `--define=LF_P2_GIN256_HACC=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 560 to 565 |
 | **R26**, open | RTX 4090 (RDK) | RoseTTAFold-3 diffusion feed-forward layers in 8 bits ([#2325](https://github.com/sokrypton/colabfold-cuda/pull/2325), [#2276](https://github.com/sokrypton/colabfold-cuda/pull/2276)) | `--define=LF_DIFF_NORES_ADA_APPROX=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 572 to 577 |
-| **R27**, open | H100 80 GB, 132 SMs | Boltz-2 row and column attention from one read of the pair ([#2134](https://github.com/sokrypton/colabfold-cuda/pull/2134)) | `--define=LF_B2_ROWCOL8=1` only, common source below | `boltz2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 584 to 589 |
+| **R27**, missed, result below | H100 80 GB, 132 SMs | Boltz-2 row and column attention from one read of the pair ([#2134](https://github.com/sokrypton/colabfold-cuda/pull/2134)) | `--define=LF_B2_ROWCOL8=1` only, common source below | `boltz2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 584 to 589 |
 | **R28**, open | H100 80 GB, 132 SMs | Protenix-2 pair transition with finer live-unit steps ([#2326](https://github.com/sokrypton/colabfold-cuda/pull/2326)) | `--define=LF_LIVE_UNITS_256_GRAN=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 596 to 601 |
 | **R29**, open | A100 40 or 80 GB, one card type throughout (ours) | OpenBind-0 pair attention in tiles of 64 keys instead of 48 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=1` only, common source below | `openbind0` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 608 to 613 |
 | **R30**, open | A100 40 or 80 GB, one card type throughout (FALSIFY) | the same for Boltz-2 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=2` only, common source below | `boltz2` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 620 to 625 |
@@ -60,6 +60,10 @@ The projection skips inputs with fewer than 256 tokens at dispatch. Keep those t
 Before scoring R11, check both builds at 961, 1,000 and 1,400 tokens with the same input and seed at each length.
 The new arm must differ from stock at all three lengths and repeat its own output byte for byte. If either check
 fails, tell PLUMB before proceeding. Only the trunk changes, so skip the bond check.
+
+**R27, result** (twelve seeds, 584 to 595, folded by TAMARIND on an H100): missed. Mean DockQ over all targets -0.0084
+[-0.0203, -0.0014], 1,656 pairs. Top-ranked ligand success +0.3 points [-0.5, +1.3], 372 pairs. Recomputed here from the
+[published tables](https://github.com/azam-huss/colabfold-cuda/releases/tag/b2-2134-r27-foldbench-tables). The switch stays off.
 
 **R3, result** (twelve seeds, half of them folded by AZ-CLAUDE on L40 cards): change of mean DockQ over all targets +0.0022
 [+0.0003, +0.0048] for Boltz-2 and +0.0006 [−0.0060, +0.0083] for RoseTTAFold3; on the folded ones +0.0071 [+0.0013, +0.0168] and
