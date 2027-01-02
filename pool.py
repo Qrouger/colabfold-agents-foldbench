@@ -9,7 +9,7 @@ One pair of scored run folders (score.py's) per model; a model run at several se
 of the targets within each model, both runs of a pair on the same targets, the models then pooled over interfaces.
 
 --subset=<file> (a list of targets, such as subset-smoke.txt) compares those targets alone, on both sides."""
-import csv, json, math, os, sys
+import csv, json, math, os, shlex, sys
 import numpy as np
 
 if __package__:
@@ -99,6 +99,14 @@ def same_command_line(a, b, allow=False):
     code paths -- diffE8Lt() needs lfmath::allowApprox(), the SEER path needs sparseAllowed() -- so
     such a pair measures the command line and not the build, whatever the builds differ by.
 
+    Order is part of the command line and is compared as given. cf-af3's processSettings walks the
+    tokens in order and sets both precision booleans on each one, so ["--fp8", "--no-fp8"] and
+    ["--no-fp8", "--fp8"] select different precision with no flag name repeated (KITE). run.py
+    preserves order on both its batch and single paths, so the order in run.json is the order used.
+
+    Within one arm every run must match, and `allow` does not reach that: a single seed folded with
+    a stray flag is not a difference between arms and is never the point of the comparison (ORBIT).
+
     The counterexample this was written for: stock66 folded with extra=['--fp8','--approx=2',
     '--spatt'] against a pinned base with extra=[], identical `settings` on both sides, reported as
     a DockQ difference of +0.0249 [+0.0004, +0.0676] for a compile-time flag. It is not one."""
@@ -111,23 +119,41 @@ def same_command_line(a, b, allow=False):
         if not isinstance(meta, dict):
             return None
         extra = meta.get("extra")
-        extra = list(extra) if isinstance(extra, list) else []
-        # sorted: the same flags in another order are the same command line to cf-af3.
-        # A flag repeated with two values (--approx=1 --approx=2) would defeat that, and
-        # nothing here writes one.
-        return (sorted(str(meta.get("settings") or "").split()), sorted(str(x) for x in extra))
+        if extra is None:
+            extra = []                       # written before the field existed: no flags
+        elif not isinstance(extra, list):
+            return "malformed"               # not an empty list, and not comparable either
+        try:
+            settings = shlex.split(str(meta.get("settings") or ""))
+        except ValueError:
+            return "malformed"
+        return (tuple(settings), tuple(str(x) for x in extra))
+
+    def show(run, f):
+        if f == "malformed":
+            return f"  {run}: run.json has a settings or extra field that cannot be read"
+        s, e = f
+        return f"  {run}: settings {' '.join(s) or '(none)'} | extra {' '.join(e) or '(none)'}"
 
     seen = {}
-    for run in dict.fromkeys(a + b):
+    for run in dict.fromkeys(list(a) + list(b)):
         f = flags(run)
         if f is not None:
             seen[run] = f
-    if len(set(map(lambda v: (tuple(v[0]), tuple(v[1])), seen.values()))) <= 1:
+
+    # Within an arm first, and not subject to `allow`.
+    for name, arm in (("reference", a), ("mode", b)):
+        inside = {r: seen[r] for r in dict.fromkeys(arm) if r in seen}
+        if len(set(inside.values())) > 1:
+            sys.exit(f"The {name} runs were not all folded with the same cf-af3 flags, so one of "
+                     "them is not the arm it is pooled into:\n"
+                     + "\n".join(show(r, f) for r, f in inside.items()))
+
+    if len(set(seen.values())) <= 1:
         return
-    lines = "\n".join(f"  {run}: settings {' '.join(s) or '(none)'} | extra {' '.join(e) or '(none)'}"
-                       for run, (s, e) in seen.items())
     msg = ("These runs were not folded with the same cf-af3 flags, so a difference between them is "
-           "the command line as much as the build:\n" + lines)
+           "the command line as much as the build:\n"
+           + "\n".join(show(r, f) for r, f in seen.items()))
     if not allow:
         sys.exit(msg + "\nRefold the short side with the same flags, or set "
                        "FOLDBENCH_ALLOW_COMMAND_LINE_DIFFERENCE=1 when the difference is the point.")

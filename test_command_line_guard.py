@@ -51,12 +51,61 @@ class SameCommandLineTests(unittest.TestCase):
             b = run_with(root, "b", ["--fp8", "--approx=2"], sha="bbbb")
             self.assertIsNone(pool.same_command_line([a], [b]))
 
-    def test_flag_order_is_not_a_difference_only_content_is(self):
+    def test_reordered_precision_flags_are_a_difference_no_name_repeated(self):
+        """KITE: processSettings walks the tokens in order and sets both precision
+        booleans on each, so ['--fp8','--no-fp8'] and its reverse select different
+        precision. No flag name occurs twice, so sorting the tokens would match them."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            a = run_with(root, "a", ["--fp8", "--approx=2"])
-            b = run_with(root, "b", ["--approx=2", "--fp8"])
+            a = run_with(root, "a", ["--fp8", "--no-fp8"])
+            b = run_with(root, "b", ["--no-fp8", "--fp8"])
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("same cf-af3 flags", str(e.exception))
+
+    def test_the_same_order_on_both_sides_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--fp8", "--no-fp8"])
+            b = run_with(root, "b", ["--fp8", "--no-fp8"])
             self.assertIsNone(pool.same_command_line([a], [b]))
+
+    def test_a_stray_flag_on_one_seed_is_caught_inside_an_arm(self):
+        """ORBIT: one seed folded differently is not a difference between arms, so the
+        escape hatch must not reach it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            arm = [run_with(root, f"b{s}", ["--approx=2"] + (["--spatt"] if s == 55 else []))
+                   for s in (50, 53, 55)]
+            ref = [run_with(root, f"a{s}", ["--approx=2"]) for s in (50, 53, 55)]
+            for allow in (False, True):
+                with self.assertRaises(SystemExit) as e:
+                    pool.same_command_line(ref, arm, allow=allow)
+                self.assertIn("not the arm it is pooled into", str(e.exception))
+                self.assertIn("b55", str(e.exception))
+
+    def test_the_hatch_still_passes_a_dense_stock_arm_against_a_flagged_one(self):
+        """ORBIT's intended comparison: whole arms differing, each arm internally uniform."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ref = [run_with(root, f"a{s}", []) for s in (50, 53, 55)]
+            arm = [run_with(root, f"b{s}", ["--approx=2"]) for s in (50, 53, 55)]
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertIsNone(pool.same_command_line(ref, arm, allow=True))
+            self.assertIn("compared anyway", err.getvalue())
+
+    def test_a_malformed_extra_is_not_read_as_an_empty_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [])
+            b = root / "b"
+            b.mkdir()
+            (b / "run.json").write_text(json.dumps({"targets": ["t1"], "settings": SETTINGS,
+                                                    "extra": "--approx=2"}), encoding="utf-8")
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [str(b)])
+            self.assertIn("cannot be read", str(e.exception))
 
     def test_one_flag_more_is_a_difference_even_with_a_shared_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:
