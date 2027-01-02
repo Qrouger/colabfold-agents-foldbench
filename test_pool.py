@@ -84,13 +84,18 @@ class CheckedPairsValidationTests(unittest.TestCase):
             self.assertEqual(res[0][2], [r1])
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class SameTargetsRunJsonTests(unittest.TestCase):
-    """A missing or unreadable run.json must not be reported as an empty targets list:
-    the old message sent the reader to edit a file that was not there."""
+    def test_existing_directory_without_metadata_keeps_legacy_advice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(SystemExit, "nonempty targets list") as error:
+                self._targets(tmp)
+            self.assertNotIn("Did you mean", str(error.exception))
+
+    def test_missing_absolute_directory_has_no_relative_hint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(SystemExit, "no such file") as error:
+                self._targets(str(Path(tmp).resolve() / "missing"))
+            self.assertNotIn("Did you mean", str(error.exception))
 
     def _targets(self, run):
         return pool.same_targets([run], None)
@@ -139,3 +144,7 @@ class SameTargetsRunJsonTests(unittest.TestCase):
             run.mkdir()
             (run / "run.json").write_text(json.dumps({"targets": ["t1", "t2"]}), encoding="utf-8")
             self.assertEqual(self._targets(str(run)), {"t1", "t2"})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
