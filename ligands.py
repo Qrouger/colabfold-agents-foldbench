@@ -21,7 +21,6 @@ seeds or more. There is no pass or fail here. An interval entirely below zero is
 With --different-seeds, each ligand scored by at least one reference seed counts once. Success uses all seeds on each side,
 so a missing verdict counts as a miss on either side. Mean lDDT-PLI uses available scores and requires one on each side."""
 import argparse
-import csv
 import math
 import os
 import sys
@@ -55,7 +54,7 @@ def all_samples(run, wanted=None):
 def _scores(run, wanted, every):
     """Check required columns for every row in the requested targets before filtering by prediction or sample."""
     with open(os.path.join(run, "eval/run/prediction_reference.csv"), newline="") as f:
-        rows = pool.selected(csv.DictReader(f), wanted)
+        rows = pool.selected(pool.score_reader(f), wanted)
         if every:
             selected = {}
             for r in rows:
@@ -66,7 +65,7 @@ def _scores(run, wanted, every):
     seen = {}
     path = os.path.join(run, "eval/run/raw/interface_protein_ligand_ost.csv")
     with open(path, newline="") as f:
-        raw = csv.DictReader(f)
+        raw = pool.score_reader(f)
         if "ligand_success" in (raw.fieldnames or []):
             raise ValueError(f"{run}: joint success column in a legacy comparison. Use --joint for both sides.")
         for r in pool.selected(raw, wanted):

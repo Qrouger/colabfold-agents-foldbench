@@ -1,5 +1,4 @@
 """Score the kit's selected poses with FoldBench v1.1 without rewriting a run."""
-import csv
 import importlib
 import math
 import os
@@ -68,14 +67,14 @@ class Joint:
         self.truth = Path(truth).resolve()
         self.sites = {}
         with (Path(checkout) / "targets/interface_protein_ligand.csv").open(newline="") as f:
-            for row in csv.DictReader(f):
+            for row in pool.score_reader(f):
                 key = tuple(row[name] for name in ("pdb_id", "native_chain_id_1", "native_chain_id_2", "ligand_id"))
                 self.sites.setdefault(key[0], []).append(key)
 
     def top(self, run, wanted):
         ev = Path(run) / "eval"
         with (ev / "run/prediction_reference.csv").open(newline="") as f:
-            best, _ = top_samples(pool.selected(csv.DictReader(f), wanted))
+            best, _ = top_samples(pool.selected(pool.score_reader(f), wanted))
         out = {}
         total = 0
         with TemporaryDirectory() as work:

@@ -187,6 +187,16 @@ class CompareOptionsTests(unittest.TestCase):
 
 
 class LigandsTopValidationTests(unittest.TestCase):
+    def test_conflicting_rmsd_columns(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = _make_run(Path(td), 1, [("a", "0.5")], [("a", "5", "0.8")])
+            raw = Path(run) / "eval/run/raw/interface_protein_ligand_ost.csv"
+            header, row = raw.read_text().splitlines()
+            raw.write_text(f"{header},rmsd\n{row},0.1\n")
+            for read in (ligands.top, ligands.all_samples):
+                with self.subTest(reader=read.__name__), self.assertRaisesRegex(ValueError, "duplicate column rmsd"):
+                    read(run)
+
     def _setup_run(self, root, ligand_rows):
         run = root / "eval/run"
         (run / "raw").mkdir(parents=True, exist_ok=True)
