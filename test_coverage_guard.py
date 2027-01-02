@@ -270,6 +270,27 @@ class BothArmsShortOfTheSameInterface(unittest.TestCase):
             self.assertIn("non-zero exit", message)
             self.assertNotIn("rescore, the fold is on disk", message)
 
+    def test_declared_failure_cannot_excuse_another_targets_missing_score(self):
+        # ORBIT: T1 and T2 were predicted, only T1 scored, T3 failed to fold.
+        with tempfile.TemporaryDirectory() as td:
+            runs = [self.arm(td, name, listed=("T1", "T2")) for name in ("off", "on")]
+            for run in map(Path, runs):
+                with (run / "status.csv").open("a") as f:
+                    f.write("T3,1,1.0,500\n")
+                with (run / "eval/targets" / (PP + ".csv")).open("a") as f:
+                    f.write("T3,A,B\n")
+                write_coverage(run, [(PP, 3, ("T1:A-B",), ())])
+            a, b = runs
+            with self.assertRaisesRegex(SystemExit, "T2:A-B"):
+                pool.same_coverage([a], [b], None)
+            for run in map(Path, runs):
+                write_coverage(run, [(PP, 3, ("T1:A-B",), ())], name_scored=False)
+            with self.assertRaisesRegex(SystemExit, "at least 1 unexplained"):
+                pool.same_coverage([a], [b], None)
+            for run in map(Path, runs):
+                write_coverage(run, [(PP, 3, ("T1:A-B", "T2:A-B"), ())])
+            pool.same_coverage([a], [b], None)
+
     def test_a_declared_failure_alone_does_not_stop_a_pair(self):
         """Both arms short of T2, the candidate declaring it: nothing here to diagnose."""
         with tempfile.TemporaryDirectory() as td:

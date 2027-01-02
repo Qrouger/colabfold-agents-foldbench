@@ -13,9 +13,9 @@ import csv, glob, json, math, os, sys
 import numpy as np
 
 if __package__:
-    from .foldbench_eval import PENDING, integer_id, sample_id, top_samples
+    from .foldbench_eval import PENDING, integer_id, interface_key, sample_id, top_samples
 else:
-    from foldbench_eval import PENDING, integer_id, sample_id, top_samples
+    from foldbench_eval import PENDING, integer_id, interface_key, sample_id, top_samples
 
 FILES = ("interface_protein_protein_ost.csv", "interface_antibody_antigen_ost.csv", "interface_protein_peptide_ost.csv",
          "interface_protein_dna_dockqv2.csv", "interface_protein_rna_dockqv2.csv")
@@ -223,20 +223,35 @@ def _shortfall_lines(run, cov, wanted):
     return lines
 
 
-def _diagnosable(run):
-    """Whether a shortfall of this run needs acting on, or belongs to the scoring rule instead.
+def _unexplained(run, cov, cause):
+    """Exempt only the interfaces accounted for by missing predictions.
 
-    False only when the run declared the whole shortfall itself, through a non-zero exit in
-    status.csv: the fold is known to be missing, pool.py's existing rule counts the miss, and
-    there is no stale input to repair (PLUMB).
-
-    A run whose cause cannot be read at all -- an archive keeps no eval/targets/ or pred/ --
-    is still short by its OWN coverage.csv, which is a recorded fact and not an inference from
-    an absent structure, so it is reported with the cause left open."""
-    cause = shortfall_cause(run)
-    if not cause:
-        return True
-    return not all(w in ("declared failure", "provenance unknown") for w in cause.values())
+    A nonzero exit on one target says nothing about a score missing on another
+    (ORBIT). Reconstruct score.py's requested IDs only on the exemption path.
+    Older count-only tables can establish a deficit but cannot name its IDs.
+    """
+    tdir = os.path.join(run, "eval", "targets")
+    tables = {name[:-4]: name for name in os.listdir(tdir) if name.endswith(".csv")}
+    missing = []
+    for task, (asked, scored, unscorable, excluded, named) in cov.items():
+        deficit = asked - scored - unscorable
+        if not deficit:
+            continue
+        if task not in tables or deficit < 0:
+            return [f"{task}: cannot verify coverage"]
+        with open(os.path.join(tdir, tables[task]), newline="") as f:
+            requested = {f"{t}:{a}-{b}" for t, a, b in map(interface_key, csv.DictReader(f))}
+        if len(requested) != asked:
+            return [f"{task}: target table disagrees with coverage"]
+        remaining = requested.difference(excluded, named or ())
+        if named is not None and len(remaining) != deficit:
+            return [f"{task}: cannot reconcile coverage IDs"]
+        exempt = _of_wanted(remaining, cause)
+        if named is not None:
+            missing.extend(f"{task} {i}" for i in sorted(remaining - exempt))
+        elif deficit > len(exempt):
+            missing.append(f"{task}: at least {deficit - len(exempt)} unexplained")
+    return missing
 
 
 def same_coverage(a, b, wanted, allow=False):
@@ -311,9 +326,15 @@ def same_coverage(a, b, wanted, allow=False):
     for run, c in cov.items():
         if not any(s + u != k for k, s, u, _, _ in c.values()):
             continue
-        if not _diagnosable(run):
-            continue
-        own += _shortfall_lines(run, c, wanted)
+        cause = shortfall_cause(run)
+        if cause and all(w in ("declared failure", "provenance unknown") for w in cause.values()):
+            unexplained = _unexplained(run, c, cause)
+            if not unexplained:
+                continue
+            own += _shortfall_lines(run, c, wanted)
+            own.append("      missing scores: " + ", ".join(unexplained[:8]))
+        else:
+            own += _shortfall_lines(run, c, wanted)
     if own:
         head = ["A run did not score every interface it was asked for, so its own arm rests on "
                 "fewer", "interfaces than the pair compares, whether or not the other arm is "
