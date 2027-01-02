@@ -110,6 +110,7 @@ fi
   program's checksum and the card.
 - Resume an interrupted run with the same command. It skips completed targets.
   Before folding, `run.py` records each input JSON's SHA-256 in `run.json`. You can move the data.
+  The hash covers only the JSON bytes. Keep any external alignment and template files unchanged when resuming.
   If the bytes of a recorded input change, use a fresh `--run` folder. An extension also checks earlier
   targets present in the data directory. Completed predictions without a recorded hash cannot be verified.
 - `run.py` folds all of a run's targets in one `cf-af3` process (its `--batch`): the weights load once, and the next input is
