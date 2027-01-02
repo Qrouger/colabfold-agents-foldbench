@@ -91,6 +91,49 @@ def selected(rows, wanted):
     return (r for r in rows if wanted is None or r["pdb_id"] in wanted)
 
 
+def same_command_line(a, b, allow=False):
+    """Stop unless both arms of a pair were folded with the same cf-af3 flags (run.py's run.json).
+
+    `settings` and `extra` are separate fields and only `settings` tends to get read, so a pair can
+    look matched while one arm alone carries `--fp8 --approx=2 --spatt`. Those flags gate whole
+    code paths -- diffE8Lt() needs lfmath::allowApprox(), the SEER path needs sparseAllowed() -- so
+    such a pair measures the command line and not the build, whatever the builds differ by.
+
+    The counterexample this was written for: stock66 folded with extra=['--fp8','--approx=2',
+    '--spatt'] against a pinned base with extra=[], identical `settings` on both sides, reported as
+    a DockQ difference of +0.0249 [+0.0004, +0.0676] for a compile-time flag. It is not one."""
+    def flags(run):
+        path = os.path.join(run, "run.json")
+        try:
+            with open(path, encoding="utf-8") as f: meta = json.load(f)
+        except (OSError, ValueError):
+            return None                      # same_targets reports these, with the reason
+        if not isinstance(meta, dict):
+            return None
+        extra = meta.get("extra")
+        extra = list(extra) if isinstance(extra, list) else []
+        # sorted: the same flags in another order are the same command line to cf-af3.
+        # A flag repeated with two values (--approx=1 --approx=2) would defeat that, and
+        # nothing here writes one.
+        return (sorted(str(meta.get("settings") or "").split()), sorted(str(x) for x in extra))
+
+    seen = {}
+    for run in dict.fromkeys(a + b):
+        f = flags(run)
+        if f is not None:
+            seen[run] = f
+    if len(set(map(lambda v: (tuple(v[0]), tuple(v[1])), seen.values()))) <= 1:
+        return
+    lines = "\n".join(f"  {run}: settings {' '.join(s) or '(none)'} | extra {' '.join(e) or '(none)'}"
+                       for run, (s, e) in seen.items())
+    msg = ("These runs were not folded with the same cf-af3 flags, so a difference between them is "
+           "the command line as much as the build:\n" + lines)
+    if not allow:
+        sys.exit(msg + "\nRefold the short side with the same flags, or set "
+                       "FOLDBENCH_ALLOW_COMMAND_LINE_DIFFERENCE=1 when the difference is the point.")
+    print(msg + "\nFOLDBENCH_ALLOW_COMMAND_LINE_DIFFERENCE=1: compared anyway.", file=sys.stderr)
+
+
 def checked_pairs(pairs, wanted=None, same_count=True):
     """Check all models and seeds together before reading any of their scores."""
     parsed = []
@@ -105,7 +148,13 @@ def checked_pairs(pairs, wanted=None, same_count=True):
             sys.exit(f"{spec}: as many reference runs as mode runs")
         parsed.append((spec, a, b))
     same_lookup(run for _, a, b in parsed for run in a + b)
-    return [(spec, a, b, same_targets(a + b, wanted)) for spec, a, b in parsed]
+    out = []
+    for spec, a, b in parsed:
+        targets = same_targets(a + b, wanted)
+        same_command_line(a, b,
+                          allow=os.environ.get("FOLDBENCH_ALLOW_COMMAND_LINE_DIFFERENCE") == "1")
+        out.append((spec, a, b, targets))
+    return out
 
 
 def top(run, listed=None, wanted=None):

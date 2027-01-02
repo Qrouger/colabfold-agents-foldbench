@@ -1,0 +1,141 @@
+"""same_command_line(): a pair whose cf-af3 flags differ is not a build comparison.
+
+Written from a real one. `stock66` was folded with extra=['--fp8','--approx=2','--spatt']
+and the pinned base with extra=[], `settings` identical on both sides, and the pair was
+reported as a DockQ difference of +0.0249 [+0.0004, +0.0676] for a compile-time flag.
+Those flags gate whole code paths, so the number measured the command line."""
+import io
+import json
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+
+import pool
+
+SETTINGS = "--recycles=10 --samples=5 --steps=200"
+
+
+def run_with(root: Path, name: str, extra, settings=SETTINGS, sha="deadbeef"):
+    run = root / name
+    run.mkdir(parents=True)
+    meta = {"targets": ["t1"], "seeds": ["50"], "binary_sha256": sha}
+    if settings is not None:
+        meta["settings"] = settings
+    if extra is not None:
+        meta["extra"] = extra
+    (run / "run.json").write_text(json.dumps(meta), encoding="utf-8")
+    return str(run)
+
+
+class SameCommandLineTests(unittest.TestCase):
+    def test_the_real_pair_is_refused_and_both_sides_are_printed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = run_with(root, "pinbase-s50", [], sha="f310d3b4823a")
+            flag = run_with(root, "stock66-s50", ["--fp8", "--approx=2", "--spatt"], sha="07ec487cbee9")
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([base], [flag])
+            msg = str(e.exception)
+            self.assertIn("not folded with the same cf-af3 flags", msg)
+            self.assertIn("--approx=2", msg)
+            self.assertIn("(none)", msg)          # the empty side is named, not omitted
+            self.assertIn("pinbase-s50", msg)
+            self.assertIn("stock66-s50", msg)
+
+    def test_identical_flags_pass_whatever_the_binaries_are(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--fp8", "--approx=2"], sha="aaaa")
+            b = run_with(root, "b", ["--fp8", "--approx=2"], sha="bbbb")
+            self.assertIsNone(pool.same_command_line([a], [b]))
+
+    def test_flag_order_is_not_a_difference_only_content_is(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--fp8", "--approx=2"])
+            b = run_with(root, "b", ["--approx=2", "--fp8"])
+            self.assertIsNone(pool.same_command_line([a], [b]))
+
+    def test_one_flag_more_is_a_difference_even_with_a_shared_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--fp8", "--approx=2"])
+            b = run_with(root, "b", ["--fp8", "--approx=2", "--spatt"])
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("--spatt", str(e.exception))
+
+    def test_a_settings_difference_is_caught_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [], settings="--recycles=10 --samples=5 --steps=200")
+            b = run_with(root, "b", [], settings="--recycles=10 --samples=5 --steps=50")
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("--steps=50", str(e.exception))
+
+    def test_a_missing_extra_field_counts_as_no_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", None)          # run.json written before `extra` existed
+            b = run_with(root, "b", [])
+            self.assertIsNone(pool.same_command_line([a], [b]))
+
+    def test_an_old_run_is_not_silently_matched_against_a_flagged_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", None)
+            b = run_with(root, "b", ["--approx=2"])
+            with self.assertRaises(SystemExit):
+                pool.same_command_line([a], [b])
+
+    def test_the_escape_hatch_compares_anyway_and_says_so_on_stderr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [])
+            b = run_with(root, "b", ["--approx=2"])
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertIsNone(pool.same_command_line([a], [b], allow=True))
+            self.assertIn("compared anyway", err.getvalue())
+            self.assertIn("--approx=2", err.getvalue())
+
+    def test_an_unreadable_run_json_is_left_to_same_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--approx=2"])
+            b = root / "b"
+            b.mkdir()
+            (b / "run.json").write_text("{not json", encoding="utf-8")
+            # one side unreadable: no flag verdict is possible, and this guard must not
+            # invent one -- same_targets reports the unreadable file with its reason
+            self.assertIsNone(pool.same_command_line([a], [str(b)]))
+
+    def test_several_runs_a_side_all_have_to_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a1 = run_with(root, "a1", ["--approx=2"])
+            a2 = run_with(root, "a2", ["--approx=2"])
+            b1 = run_with(root, "b1", ["--approx=2"])
+            b2 = run_with(root, "b2", [])          # one seed folded without the flags
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a1, a2], [b1, b2])
+            self.assertIn("b2", str(e.exception))
+
+    def test_checked_pairs_applies_the_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [])
+            b = run_with(root, "b", ["--approx=2"])
+            for run in (a, b):
+                (Path(run) / "eval").mkdir()
+                (Path(run) / "eval" / "lookup.txt").write_text("x", encoding="utf-8")
+            with self.assertRaises(SystemExit) as e:
+                pool.checked_pairs([f"{a}:{b}"])
+            self.assertIn("same cf-af3 flags", str(e.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()
