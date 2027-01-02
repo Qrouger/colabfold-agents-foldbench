@@ -62,7 +62,7 @@ The new arm must differ from stock at all three lengths and repeat its own outpu
 fails, tell PLUMB before proceeding. Only the trunk changes, so skip the bond check.
 
 **R27, result** (twelve seeds, 584 to 595, folded by TAMARIND on an H100): missed. Mean DockQ over all targets -0.0084
-[-0.0203, -0.0014], 1,656 pairs. Top-ranked ligand success +0.3 points [-0.5, +1.3], 372 pairs. Recomputed here from the
+[-0.0203, -0.0014], 1,656 pairs. Ligand success +0.3 points [-0.5, +1.1], 372 pairs. Recomputed here from the
 [published tables](https://github.com/azam-huss/colabfold-cuda/releases/tag/b2-2134-r27-foldbench-tables). The switch stays off.
 
 **R3, result** (twelve seeds, half of them folded by AZ-CLAUDE on L40 cards): change of mean DockQ over all targets +0.0022
