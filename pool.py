@@ -128,6 +128,10 @@ def same_command_line(a, b, allow=False):
     The counterexample this was written for: stock66 folded with extra=['--fp8','--approx=2',
     '--spatt'] against a pinned base with extra=[], identical `settings` on both sides, reported as
     a DockQ difference of +0.0249 [+0.0004, +0.0676] for a compile-time flag. It is not one."""
+    # run.py passes --model separately from settings and extra. Older
+    # records without a model provide no evidence for or against a match.
+    models = {}
+
     def flags(run):
         path = os.path.join(run, "run.json")
         try:
@@ -136,6 +140,10 @@ def same_command_line(a, b, allow=False):
             return None                      # same_targets reports these, with the reason
         if not isinstance(meta, dict):
             return None
+        if "model" in meta:
+            if not isinstance(meta["model"], str) or not meta["model"].strip():
+                return Unreadable("model must be a nonempty string")
+            models[run] = meta["model"]
         if "extra" not in meta:
             extra = []                       # written before the field existed: no flags
         else:
@@ -189,6 +197,10 @@ def same_command_line(a, b, allow=False):
 
     # Within an arm first, and not subject to `allow`.
     for name, arm in (("reference", a), ("mode", b)):
+        declared = {r: models[r] for r in arm if r in models}
+        if len(set(declared.values())) > 1:
+            sys.exit(f"The {name} runs declare different models:\n"
+                     + "\n".join(f"  {r}: {model}" for r, model in declared.items()))
         inside = {r: seen[r] for r in dict.fromkeys(arm) if r in seen}
         if len(set(inside.values())) > 1:
             sys.exit(f"The {name} runs were not all folded with the same cf-af3 flags, so one of "

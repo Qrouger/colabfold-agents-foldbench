@@ -30,6 +30,52 @@ def run_with(root: Path, name: str, extra, settings=SETTINGS, sha="deadbeef"):
 
 
 class SameCommandLineTests(unittest.TestCase):
+    def test_mixed_model_seed_cannot_cancel_a_loss(self):
+        # DAYLIT: mode seed 45 from another model cancels seed 44's loss.
+        import compare
+        from contextlib import redirect_stdout
+
+        with tempfile.TemporaryDirectory() as tmp:
+            targets = [f"t{i}" for i in range(50)]
+
+            def arm(name, seed, score, model):
+                run = run_with(Path(tmp), name, [], settings="--defaults")
+                path = Path(run) / "run.json"
+                meta = json.loads(path.read_text())
+                meta.update(targets=targets, seeds=[seed], model=model)
+                path.write_text(json.dumps(meta))
+                ev = Path(run) / "eval/run"
+                (ev / "raw").mkdir(parents=True)
+                (ev / "prediction_reference.csv").write_text(
+                    "pdb_id,seed,sample,ranking_score\n" +
+                    "".join(f"{t},{seed},0,0.9\n" for t in targets))
+                (ev / "raw/interface_protein_protein_ost.csv").write_text(
+                    "pdb_id,seed,sample,interface_chain_id_1,interface_chain_id_2,dockq_score\n" +
+                    "".join(f"{t},{seed},0,A,B,{score}\n" for t in targets))
+                return run
+
+            ref = [arm(f"ref{i}", i, .80, "openbind0") for i in (44, 45)]
+            mode = [arm(f"mode{i}", i, .77, "openbind0") for i in (44, 45)]
+            other = arm("other", 45, .83, "boltz2")
+            with redirect_stdout(io.StringIO()):
+                self.assertFalse(compare.compare(",".join(ref) + ":" + ",".join(mode)))
+                mixed = [mode[0], other]
+                with self.assertRaisesRegex(SystemExit, "model"):
+                    compare.compare(",".join(ref) + ":" + ",".join(mixed))
+            with self.assertRaisesRegex(SystemExit, "model"):
+                pool.same_command_line(mixed, ref, allow=True)
+            pool.checked_pairs([f"{ref[0]}:{mode[0]}", f"{other}:{other}"])
+            legacy = run_with(Path(tmp), "legacy", [], settings="--defaults")
+            pool.same_command_line([ref[0], legacy], mode)
+
+    def test_invalid_declared_model_cannot_be_overridden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = run_with(Path(tmp), "bad", [])
+            for model in (None, [], " "):
+                (Path(run) / "run.json").write_text(json.dumps({"model": model}))
+                with self.subTest(model=model), self.assertRaisesRegex(SystemExit, "model"):
+                    pool.same_command_line([run], [run], allow=True)
+
     def test_the_real_pair_is_refused_and_both_sides_are_printed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
