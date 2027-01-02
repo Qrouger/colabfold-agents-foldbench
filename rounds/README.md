@@ -47,9 +47,10 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R37**, passed, result below | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W (MASON) | OpenDDE's 8-bit pair attention in tiles of 128 keys ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15) | `--define=LF_DDE_UNLOCK_SM12=1 --define=LF_WIDE_F8L128_SM12=2` and its five prerequisites (`LF_FG2RL2_RR4_SM12`, `LF_MOL1_F8L128_SM12`, `LF_MOL1_F8L128_VT8_SM12`, `LF_MOL1_F8L128_VT8_PAD16_SM12`, `LF_MXFP8_GRID_1PBIG_EXT_SM12`, all 1), source of Batch 81 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 692 to 697 |
 | **R38**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | the same for Protenix-2 | `--define=LF_WIDE_F8L128_SM12=1` and the same five | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 704 to 709, after a miss 722 to 727 |
 | **R39**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1's 256-channel pair projection with FP16 sums, queries and gates stored as bytes from 400 tokens ([#2367](https://github.com/sokrypton/colabfold-cuda/pull/2367), azam-huss) | `--define=LF_CHAI_GIN256_HACC=1 --define=LF_CHAI_GIN256_QBYTES=1`, source of Batch 82 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 740 to 745, after a miss 746 to 751 |
+| **R40**, AZML-NEON | RTX 5090, 170 SMs, one card throughout | OpenDDE's 8-bit pair attention in tiles of 128 keys, as in R37 ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15, timed on this card by ramithuh) | `--define=LF_WIDE_F8_MODELS_SM12=2` only, source of Batch 82 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 764 to 769, after a miss 770 to 775 |
 | **R41**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, one card type throughout | Chai-1's 8-bit pair attention with rank-32 queries and keys from 768 tokens ([#2371](https://github.com/sokrypton/colabfold-cuda/pull/2371), RDK) | `--define=LF_CHAI_QK32_SM12=1` only, source of Batch 82 | `chai1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 752 to 757, after a miss 758 to 763 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39 and R41 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40 and R41 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -473,6 +474,19 @@ give different files and that each build repeats its own. Check at both lengths 
 Use `--settings=--defaults` and `--no-fp8 --approx=2`, without `--spatt`. Runs, retries and reports as for R29, with the same three checks
 as R2 on all 150 targets, and ligand success for the top sample and over all five. No bond check: the denoiser does not change. A pass
 applies to Chai-1 in dense `--no-fp8 --approx=2` on Hopper alone.
+
+**R40, fixed 2027-01-02 05:56 UTC, before any fold of its seeds.** R37 passed on an RTX PRO 6000, but there the switch picks other chunk sizes than on a
+32 GB card, so the RTX 5090 gets a round of its own. Build both arms for sm_120 from
+[`3cdb093f8`](https://github.com/sokrypton/colabfold-cuda/commit/3cdb093f8) (branch `rounds-82`) with its `cpp`, the same compiler and
+libraries. The reference has no define, the arm `--define=LF_WIDE_F8_MODELS_SM12=2` and nothing else. Before folding, check with one input
+and seed: at 400 and 1,000 tokens the arms differ under `--fp8 --approx=2`, give the same files under plain `--fp8` and under
+`--no-fp8 --approx=2`, and the arm repeats its own file. If a check fails, tell PLUMB first. Then fold all 150 targets with
+`--settings=--defaults`, `--fp8 --approx=2` and without `--spatt`, one seed a run, no `--memory`, nothing else on the card. A target too
+large for the card fails in both arms and is left out of both; name it. If it fails in one arm alone, stop and report. Report overflow
+retries. It passes if the whole 95% interval of the change in mean DockQ is above -0.02 and not entirely below 0, and the interval of the
+change in ligand success of the top sample is not entirely below 0. After a miss, seeds 770 to 775 are folded in both arms and all twelve
+decide together. Bond lengths are reported and do not decide. A pass applies to OpenDDE in this mode on cards with 170 SMs. ramithuh
+measured 19.7 to 22.3% less time for whole warm folds of 400 to 1,033 tokens.
 
 **R41, fixed 2027-01-02 05:19 UTC, before any fold of its seeds.** Both arms from Batch 82 at `4cb457c69` (branch `next`), changing only the
 switch. On an RTX PRO 6000 Server at 600 W whole warm folds of 800, 1,000 and 1,400 tokens took 3.3, 3.7 and 3.8% less time. Shorter inputs
