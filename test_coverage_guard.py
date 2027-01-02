@@ -414,25 +414,40 @@ class PrecisionPair(unittest.TestCase):
 class PredictionPathContract(unittest.TestCase):
     """The invariant behind all of it, swept over whatever scored runs this machine has:
     a target whose fold succeeded and whose output is complete must appear in
-    eval/run/prediction_reference.csv. A target whose fold failed is excused and reported."""
+    eval/run/prediction_reference.csv. A target whose fold failed is excused."""
 
     def test_every_complete_fold_is_in_the_reference(self):
-        runs = sorted(p for p in (HERE / "runs").glob("*/eval/run/prediction_reference.csv"))
-        checked, faulty, excused = 0, [], []
-        for ref in runs:
+        if not self.check_runs(HERE / "runs"):
+            self.skipTest("no scored run with target metadata on this machine")
+
+    def check_runs(self, root):
+        checked, faulty = 0, []
+        for ref in sorted(root.glob("*/eval/run/prediction_reference.csv")):
             run = ref.parent.parent.parent
             if not (run / "coverage.csv").is_file():
                 continue
+            causes = pool.shortfall_cause(str(run))
+            if causes is None:  # no eval/targets in this archive
+                continue
             checked += 1
-            for target, why in sorted(pool.shortfall_cause(str(run)).items()):
-                line = "%s: %s" % (run.name, target)
-                if why == "fold failed":
-                    excused.append("%s (fold failed)" % line)
-                else:
-                    faulty.append("%s (%s)" % (line, why))
-        if not checked:
-            self.skipTest("no scored run on this machine")
+            for target, why in sorted(causes.items()):
+                if why not in ("fold failed", "declared failure"):
+                    faulty.append(f"{run.name}: {target} ({why})")
         self.assertEqual(faulty, [], "complete folds absent from prediction_reference.csv")
+        return checked
+
+    def test_partial_archive_and_declared_failure_do_not_hide_a_stale_run(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            arm = BothArmsShortOfTheSameInterface().arm
+            archive = Path(arm(root, "archive", listed=("T1", "T2")))
+            (archive / "eval/targets").rename(archive / "eval/omitted")
+            self.assertEqual(self.check_runs(root), 0)
+            arm(root, "failed", listed=("T1",), exit_code="1")
+            self.assertEqual(self.check_runs(root), 1)
+            arm(root, "stale", listed=("T1",))
+            with self.assertRaisesRegex(AssertionError, "stale: T2"):
+                self.check_runs(root)
 
 
 if __name__ == "__main__":
