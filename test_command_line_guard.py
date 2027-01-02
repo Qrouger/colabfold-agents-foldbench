@@ -107,6 +107,61 @@ class SameCommandLineTests(unittest.TestCase):
                 pool.same_command_line([a], [str(b)])
             self.assertIn("cannot be read", str(e.exception))
 
+    def test_two_unreadable_records_do_not_pass_as_the_same_flags(self):
+        """Both arms scalar: these used to collapse to one sentinel and pass the count check."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", "--approx=2")
+            b = run_with(root, "b", "--approx=2")
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("cannot be read", str(e.exception))
+            self.assertIn("a: run.json", str(e.exception))
+            self.assertIn("b: run.json", str(e.exception))
+
+    def test_the_hatch_does_not_wave_through_an_unreadable_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--fp8"])
+            b = run_with(root, "b", "--fp8")
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b], allow=True)
+            self.assertIn("does not apply", str(e.exception))
+
+    def test_extra_holding_a_non_string_is_unreadable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--fp8", "--approx=2"])
+            b = run_with(root, "b", ["--fp8", 2])
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("not a string", str(e.exception))
+
+    def test_settings_that_is_not_a_string_is_unreadable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [])
+            b = run_with(root, "b", [], settings=7)
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("not a string", str(e.exception))
+
+    def test_unbalanced_quotes_in_settings_are_unreadable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [])
+            b = run_with(root, "b", [], settings='--steps="200')
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("cannot be split", str(e.exception))
+
+    def test_an_absent_settings_field_still_counts_as_no_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [], settings=None)
+            b = run_with(root, "b", [], settings=None, sha="cafe")
+            pool.same_command_line([a], [b])
+
     def test_one_flag_more_is_a_difference_even_with_a_shared_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

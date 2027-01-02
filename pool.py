@@ -91,6 +91,19 @@ def selected(rows, wanted):
     return (r for r in rows if wanted is None or r["pdb_id"] in wanted)
 
 
+class Unreadable:
+    """A run.json whose command line cannot be read. Deliberately not comparable: two of these
+    are not "the same flags", and `==` on distinct instances is False so they never collapse
+    into one entry of the distinct-flags set."""
+    __slots__ = ("why",)
+
+    def __init__(self, why):
+        self.why = why
+
+    def __hash__(self):
+        return id(self)
+
+
 def same_command_line(a, b, allow=False):
     """Stop unless both arms of a pair were folded with the same cf-af3 flags (run.py's run.json).
 
@@ -107,6 +120,11 @@ def same_command_line(a, b, allow=False):
     Within one arm every run must match, and `allow` does not reach that: a single seed folded with
     a stray flag is not a difference between arms and is never the point of the comparison (ORBIT).
 
+    A record whose `settings` or `extra` cannot be read stops the pair before anything is compared.
+    It is not a command line, so it is neither equal to another unreadable record nor a difference
+    `allow` may wave through; an absent field, which predates the field, still counts as no flags
+    (PLUMB).
+
     The counterexample this was written for: stock66 folded with extra=['--fp8','--approx=2',
     '--spatt'] against a pinned base with extra=[], identical `settings` on both sides, reported as
     a DockQ difference of +0.0249 [+0.0004, +0.0676] for a compile-time flag. It is not one."""
@@ -118,20 +136,29 @@ def same_command_line(a, b, allow=False):
             return None                      # same_targets reports these, with the reason
         if not isinstance(meta, dict):
             return None
-        extra = meta.get("extra")
-        if extra is None:
+        if "extra" not in meta:
             extra = []                       # written before the field existed: no flags
-        elif not isinstance(extra, list):
-            return "malformed"               # not an empty list, and not comparable either
+        else:
+            extra = meta["extra"]
+            if not isinstance(extra, list):
+                return Unreadable(f"extra is {type(extra).__name__}, not a list")
+            bad = next((x for x in extra if not isinstance(x, str)), None)
+            if bad is not None:
+                return Unreadable(f"extra holds {type(bad).__name__} {bad!r}, not a string")
+        raw = meta.get("settings")
+        if raw is None:
+            raw = ""                         # same: absent is no flags, not unreadable
+        elif not isinstance(raw, str):
+            return Unreadable(f"settings is {type(raw).__name__}, not a string")
         try:
-            settings = shlex.split(str(meta.get("settings") or ""))
-        except ValueError:
-            return "malformed"
-        return (tuple(settings), tuple(str(x) for x in extra))
+            settings = shlex.split(raw)
+        except ValueError as exc:
+            return Unreadable(f"settings cannot be split: {exc}")
+        return (tuple(settings), tuple(extra))
 
     def show(run, f):
-        if f == "malformed":
-            return f"  {run}: run.json has a settings or extra field that cannot be read"
+        if isinstance(f, Unreadable):
+            return f"  {run}: run.json {f.why}"
         s, e = f
         return f"  {run}: settings {' '.join(s) or '(none)'} | extra {' '.join(e) or '(none)'}"
 
@@ -140,6 +167,18 @@ def same_command_line(a, b, allow=False):
         f = flags(run)
         if f is not None:
             seen[run] = f
+
+    # A record that cannot be read is not a command line, so it is neither the same as
+    # another unreadable one nor a difference the override may wave through: two scalar
+    # `extra` fields both used to collapse to one sentinel and pass the distinct-count
+    # check (PLUMB). Stop here, before any comparison and before `allow`.
+    broken = {r: f for r, f in seen.items() if isinstance(f, Unreadable)}
+    if broken:
+        sys.exit("These runs record a command line that cannot be read, so the pair cannot be "
+                 "checked at all:\n"
+                 + "\n".join(show(r, f) for r, f in broken.items())
+                 + "\nFix or refold those runs. FOLDBENCH_ALLOW_COMMAND_LINE_DIFFERENCE=1 does "
+                   "not apply: it allows a known difference, not an unknown one.")
 
     # Within an arm first, and not subject to `allow`.
     for name, arm in (("reference", a), ("mode", b)):
