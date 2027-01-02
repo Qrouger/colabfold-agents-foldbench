@@ -27,6 +27,21 @@ def write_run(root: Path, name: str, raw_rows, ref_rows=None):
 
 
 class PoolTopValidationTests(unittest.TestCase):
+    def test_duplicate_score_and_seed_columns(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = write_run(Path(td), "r1", [])
+            root = Path(run) / "eval/run"
+            raw = root / "raw/interface_protein_protein_ost.csv"
+            raw.write_text(raw.read_text().strip() + ",dockq_score\nt1,1,0,A,B,0.1,0.9\n")
+            with self.assertRaisesRegex(ValueError, "duplicate column dockq_score"):
+                pool.top(run)
+            ref = root / "prediction_reference.csv"
+            ref.write_text("pdb_id,seed,sample,ranking_score,seed\nt1,2,0,0.9,1\n")
+            with self.assertRaisesRegex(ValueError, "duplicate column seed"):
+                pool.seed_ids(run, None)
+            with self.assertRaisesRegex(ValueError, "duplicate column seed"):
+                pool.top(run)
+
     def test_valid_vs_missing_or_invalid_duplicate_rows_raise_in_either_order(self):
         for bad in ("", "   ", "NA", "nan", "inf", "-inf", "-0.1", "1.5"):
             for order in (

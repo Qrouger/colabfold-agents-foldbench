@@ -86,6 +86,17 @@ def same_targets(runs, wanted):
     return wanted if wanted is not None else next(iter(asked.values()))
 
 
+def score_reader(fp):
+    """DictReader silently keeps the last value for a repeated column name."""
+    reader = csv.DictReader(fp)
+    seen = set()
+    for name in reader.fieldnames or ():
+        if name in seen:
+            raise ValueError(f"{fp.name}: duplicate column {name}")
+        seen.add(name)
+    return reader
+
+
 def selected(rows, wanted):
     # Filter before looking at ranks, seeds or scores, including in old tables with extra rows.
     return (r for r in rows if wanted is None or r["pdb_id"] in wanted)
@@ -115,13 +126,13 @@ def top(run, listed=None, wanted=None):
     Check required columns for every row in the requested targets before filtering by prediction or sample."""
     seen_top, seen = {}, set()
     with open(os.path.join(run, "eval/run/prediction_reference.csv"), newline="") as fp:
-        best, unranked = top_samples(selected(csv.DictReader(fp), wanted))
+        best, unranked = top_samples(selected(score_reader(fp), wanted))
     if unranked: print(f"  {os.path.basename(os.path.normpath(run))}: {len(unranked)} targets without a finite ranking score, counted as unscored: {unranked[:4]}")
     for f in FILES:
         p = os.path.join(run, "eval/run/raw", f)
         if not os.path.exists(p): continue
         with open(p, newline="") as fp:
-            reader = csv.DictReader(fp)
+            reader = score_reader(fp)
             for r in selected(reader, wanted):
                 # DictReader pads short rows with None. A missing reference
                 # field would silently remove the interface from compare.py.
@@ -148,7 +159,7 @@ def top(run, listed=None, wanted=None):
 
 def seed_ids(run, wanted):
     with open(os.path.join(run, "eval/run/prediction_reference.csv")) as fp:
-        found = {integer_id(r, "seed") for r in selected(csv.DictReader(fp), wanted)}
+        found = {integer_id(r, "seed") for r in selected(score_reader(fp), wanted)}
     with open(os.path.join(run, "run.json"), encoding="utf-8") as fp:
         # Preserve decimal and exponent spellings until integer_id checks the digits.
         declared = json.load(fp, parse_float=str).get("seeds")
