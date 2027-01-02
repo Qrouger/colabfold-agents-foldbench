@@ -29,11 +29,11 @@ if __package__:
 else:
     import pool
 
-DRAWS, CHUNK = 20000, 1000
+DRAWS = 20000
 
 
 def interval(rows, rng):
-    s = np.concatenate([rows[rng.integers(len(rows), size=(CHUNK, len(rows)))].sum(1) for _ in range(DRAWS // CHUNK)])
+    s = pool.bootstrap_sums(rows, rng, DRAWS)
     s = s[s[:, 0] > 0]
     return np.percentile(s[:, 1] / s[:, 0], (2.5, 97.5))
 

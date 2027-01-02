@@ -176,6 +176,20 @@ def paired_by_seed(a, b, wanted=None):
     return b
 
 
+def bootstrap_sums(rows, rng, draws):
+    """Resample whole targets and sum each draw in its original row order."""
+    # Bound the temporary index and score tables by limiting rows per batch.
+    # Split only between draws so no floating-point reduction is regrouped.
+    n = len(rows)
+    batch = max(1, min(1000, 65536 // n))
+    sums = np.empty((draws, rows.shape[1]), dtype=rows.dtype)
+    for start in range(0, draws, batch):
+        out = sums[start:start + batch]
+        indices = rng.integers(n, size=(len(out), n))
+        np.take(rows, indices, axis=0).sum(axis=1, out=out)
+    return sums
+
+
 def main(pairs, wanted=None):
     rng, models = np.random.default_rng(0), []
     parsed = checked_pairs(pairs, wanted)
@@ -200,7 +214,7 @@ def main(pairs, wanted=None):
         targets = sorted({k[0] for k in keys}); at = {t: i for i, t in enumerate(targets)}
         x = np.zeros((len(targets), 3))                       # interfaces, acceptable by default, acceptable in the mode
         for k in keys: x[at[k[0]]] += (1, A.get(k, 0) >= CUT, B.get(k, 0) >= CUT)
-        s = np.stack([x[rng.integers(len(x), size=(1000, len(x)))].sum(1) for _ in range(DRAWS // 1000)]).reshape(-1, 3)
+        s = bootstrap_sums(x, rng, DRAWS)
         models.append((os.path.basename(b), x.sum(0), s))
     def line(name, t, s):
         d = 100 * (s[:, 2] - s[:, 1]) / s[:, 0]; lo, hi = np.percentile(d, (2.5, 97.5))
