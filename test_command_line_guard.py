@@ -7,6 +7,8 @@ Those flags gate whole code paths, so the number measured the command line."""
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -67,6 +69,32 @@ class SameCommandLineTests(unittest.TestCase):
             pool.checked_pairs([f"{ref[0]}:{mode[0]}", f"{other}:{other}"])
             legacy = run_with(Path(tmp), "legacy", [], settings="--defaults")
             pool.same_command_line([ref[0], legacy], mode)
+
+    def test_cross_model_pair_is_refused_by_both_commands(self):
+        # ORBIT and QWEN3: both arms can be internally consistent yet disagree.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runs = [run_with(root, model, []) for model in ("openbind0", "boltz2")]
+            for run in runs:
+                path = Path(run) / "run.json"
+                meta = json.loads(path.read_text())
+                meta["model"] = Path(run).name
+                path.write_text(json.dumps(meta))
+            for tool in ("compare.py", "pool.py"):
+                for override in ("0", "1"):
+                    with self.subTest(tool=tool, override=override):
+                        proc = subprocess.run(
+                            [sys.executable, str(Path(__file__).with_name(tool)), ":".join(runs)],
+                            env=dict(os.environ, FOLDBENCH_ALLOW_COMMAND_LINE_DIFFERENCE=override),
+                            capture_output=True, text=True)
+                        self.assertNotEqual(proc.returncode, 0)
+                        self.assertIn("different models", proc.stderr)
+                        self.assertIn("openbind0", proc.stderr)
+                        self.assertIn("boltz2", proc.stderr)
+            # Omission does not establish a conflict, even across the two arms.
+            legacy = run_with(root, "legacy", [])
+            pool.same_command_line([runs[0]], [legacy])
+            pool.same_command_line([legacy], [runs[1]])
 
     def test_invalid_declared_model_cannot_be_overridden(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -207,6 +207,13 @@ def same_command_line(a, b, allow=False):
                      "them is not the arm it is pooled into:\n"
                      + "\n".join(show(r, f) for r, f in inside.items()))
 
+    # The flag override cannot turn a different model into a mode of this one.
+    if len(set(models.values())) > 1:
+        sys.exit("The reference and mode runs declare different models:\n"
+                 + "\n".join(f"  {r}: {model}" for r, model in models.items())
+                 + "\nCompare each model against itself. "
+                   "FOLDBENCH_ALLOW_COMMAND_LINE_DIFFERENCE=1 only permits flag differences.")
+
     if len(set(seen.values())) <= 1:
         return
     msg = ("These runs were not folded with the same cf-af3 flags, so a difference between them is "
