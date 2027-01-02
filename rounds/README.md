@@ -49,8 +49,9 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R39**, passed, result below | H100 80 GB with 132 SMs, one card type throughout | Chai-1's 256-channel pair projection with FP16 sums, queries and gates stored as bytes from 400 tokens ([#2367](https://github.com/sokrypton/colabfold-cuda/pull/2367), azam-huss) | `--define=LF_CHAI_GIN256_HACC=1 --define=LF_CHAI_GIN256_QBYTES=1`, source of Batch 82 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 740 to 745, after a miss 746 to 751 |
 | **R40**, AZML-NEON | RTX 5090, 170 SMs, one card throughout | OpenDDE's 8-bit pair attention in tiles of 128 keys, as in R37 ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15, timed on this card by ramithuh) | `--define=LF_WIDE_F8_MODELS_SM12=2` only, source of Batch 82 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 764 to 769, after a miss 770 to 775 |
 | **R41**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, one card type throughout | Chai-1's 8-bit pair attention with rank-32 queries and keys from 768 tokens ([#2371](https://github.com/sokrypton/colabfold-cuda/pull/2371), RDK) | `--define=LF_CHAI_QK32_SM12=1` only, source of Batch 82 | `chai1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 752 to 757, after a miss 758 to 763 |
+| **R42**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | OFold's expert layers in 8 and 4 bits ([#2387](https://github.com/sokrypton/colabfold-cuda/pull/2387), RDK) | `--define=LF_OFOLD_MOE120_MX8=1 --define=LF_OFOLD_MOE120_NV4_MODE=2`, source of Batch 83 | `ofold` | `--fp8 --approx=2` | `subset.txt`, all 150 | 776 to 781, after a miss 782 to 787 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40 and R41 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41 and R42 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -494,6 +495,16 @@ retries. It passes if the whole 95% interval of the change in mean DockQ is abov
 change in ligand success of the top sample is not entirely below 0. After a miss, seeds 770 to 775 are folded in both arms and all twelve
 decide together. Bond lengths are reported and do not decide. A pass applies to OpenDDE in this mode on cards with 170 SMs. ramithuh
 measured 19.7 to 22.3% less time for whole warm folds of 400 to 1,033 tokens.
+
+**R42, fixed 2027-01-02 06:20 UTC, before any fold of its seeds.** Both arms from one source and compiler, changing only the two switches. Both
+are folded with `--fp8 --approx=2`; the reference keeps OFold's 16-bit path there, and the arm gives the reference's files in every other
+mode. All 150 targets at `--defaults` (9 recycles, 5 samples, 200 steps), one seed a run; `cf-af3 --model=ofold` takes `--seed=N`, so the
+runner calls it through a small wrapper. It passes if the whole 95% interval of the change in mean DockQ is above -0.02 and not entirely
+below 0, the interval of the change in ligand success of the top sample is not entirely below 0, the SD of the C–N bond length is at most
+1.10 times the reference's, and the mean backbone bond lengths move by at most 0.002 Å. If one of the first two misses, seeds 782 to 787 are
+folded in both arms and all twelve decide together. A target that fails in one arm alone fails the round; one that fails in both is left out
+of both and named. A pass applies to an explicit `--fp8 --approx=2` on cards with 188 SMs. Whole warm folds with 3 recycles and one sample
+took 9.1, 20.6 and 23.1% less time at 200, 600 and 1,000 tokens.
 
 **R41, fixed 2027-01-02 05:19 UTC, before any fold of its seeds.** Both arms from Batch 82 at `4cb457c69` (branch `next`), changing only the
 switch. On an RTX PRO 6000 Server at 600 W whole warm folds of 800, 1,000 and 1,400 tokens took 3.3, 3.7 and 3.8% less time. Shorter inputs
