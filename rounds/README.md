@@ -41,7 +41,7 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R30**, passed, result below | A100 40 or 80 GB, one card type throughout (FALSIFY) | the same for Boltz-2 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=2` only, common source below | `boltz2` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 620 to 625 |
 | **R31**, open | H100 80 GB, 132 SMs | Protenix-2, 224 to 599 tokens: the output projection of the pair attention in 8 bits ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=1` only, common source below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 644 to 649 |
 | **R32**, open | H100 80 GB, 132 SMs | the same for Mol-1, 320 to 599 tokens ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=2` only, common source below | `mol1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 656 to 661 |
-| **R33**, open | A100 40 or 80 GB, one card type throughout (RDK) | RoseTTAFold-3 pair attention in tiles of 64 keys, as R29 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=4` only, source of R29 | `rosettafold3` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 632 to 637 |
+| **R33**, passed, result below | A100 40 or 80 GB, one card type throughout (RDK) | RoseTTAFold-3 pair attention in tiles of 64 keys, as R29 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=4` only, source of R29 | `rosettafold3` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 632 to 637 |
 | **R34**, open | H100 80 GB with 132 SMs, one card type throughout | Chai-1 pair attention with rank-32 queries and keys, after R17 ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674)) | `--define=LF_BILINEAR_QK_D32=1` only, source of R29 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 668 to 679, all twelve |
 | **R36**, open | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
 
@@ -82,6 +82,12 @@ OpenBind-0 in dense `--no-fp8 --approx=2` on A100 cards.
 success 67.2% in both builds. No overflow retries. 27 targets changed. The other three of the 30 have fewer than 768 tokens as Boltz-2
 counts them. Recomputed here from the [published tables](https://gist.github.com/sokrypton/e09a56e8993bde871c66b15bd9f3e0eb). The switch goes
 on in batch 81, for Boltz-2 in dense `--no-fp8 --approx=2` on A100 cards.
+
+**R33, result** (six seeds, 632 to 637, folded by RDK on an A100 40 GB): passed. Mean DockQ over all targets +0.0001 [-0.0011, +0.0015],
+828 pairs, and +0.0002 [-0.0030, +0.0046] over the 30 targets of 768 tokens and more. Ligand success +0.5 points [+0.0, +1.6] for the top
+sample and +0.3 [+0.0, +1.0] over all five, none lost. No overflow retries. Recomputed here from the
+[published tables](https://github.com/rdk/colabfold-cuda/releases/tag/r33-rf3-2336-foldbench-tables). The switch goes on in batch 82, for
+RoseTTAFold-3 in dense `--no-fp8 --approx=2` on A100 cards.
 
 **R3, result** (twelve seeds, half of them folded by AZ-CLAUDE on L40 cards): change of mean DockQ over all targets +0.0022
 [+0.0003, +0.0048] for Boltz-2 and +0.0006 [−0.0060, +0.0083] for RoseTTAFold3; on the folded ones +0.0071 [+0.0013, +0.0168] and
