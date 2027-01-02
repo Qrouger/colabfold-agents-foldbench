@@ -196,6 +196,21 @@ class LigandsTopValidationTests(unittest.TestCase):
         header = "pdb_id,native_chain_id_1,native_chain_id_2,ligand_id,seed,sample,rmsd,lddt-pli\n"
         (run / "raw/interface_protein_ligand_ost.csv").write_text(header + "".join(ligand_rows))
 
+    def test_missing_ligand_score_field_is_not_an_explicit_blank(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            valid = "a,A,B,X,1,0,1,0.9\n"
+            short = "a,A,C,Y,1,0,1"
+            self._setup_run(root, [valid, short])
+            for read in (ligands.top, ligands.all_samples):
+                with self.assertRaisesRegex(ValueError, r"interface_protein_ligand_ost.csv:3: missing lddt-pli"):
+                    read(root)
+                self.assertEqual(read(root, {"b"}), {})
+
+            self._setup_run(root, [valid, short + ",\n"])
+            for read in (ligands.top, ligands.all_samples):
+                self.assertEqual(list(read(root).values()), [(1., .9)])
+
     def test_mixed_decimal_ids_keep_ligands_paired(self):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)
