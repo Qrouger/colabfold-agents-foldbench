@@ -277,7 +277,8 @@ def same_coverage(a, b, wanted, allow=False):
 
     # Between the arms first, where coverage.csv names the interfaces: this is the exact check
     # and it is the one that can name what differs.
-    if exact:
+    # Older count-only seeds cannot erase a mismatch between two named sets.
+    if len(named) >= 2:
         keys = {}
         for run, c in named.items():
             sel = frozenset((t, i) for t, v in c.items() for i in _of_wanted(v[4], wanted))

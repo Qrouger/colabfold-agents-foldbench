@@ -113,6 +113,21 @@ class CoverageGuard(unittest.TestCase):
             # it must name the interface that differs, not just a count
             self.assertIn("9bt4-assembly1:A-K", message)
 
+    def test_count_only_seeds_cannot_hide_a_known_interface_mismatch(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            a = [(PP, 2, ("T1:A-B", "T2:A-B"), ())]
+            b = [(PP, 2, ("T1:A-B", "T2:A-C"), ())]
+            left = [str(write_coverage(root / "a", a))]
+            right = [str(write_coverage(root / "b", b))]
+            with self.assertRaisesRegex(SystemExit, "T2:A-C"):
+                pool.same_coverage(left, right, None)
+            left.append(str(write_coverage(root / "old-a", a, name_scored=False)))
+            right.append(str(write_coverage(root / "old-b", b, name_scored=False)))
+            with self.assertRaisesRegex(SystemExit, "T2:A-C"):
+                pool.same_coverage(left, right, None)
+            pool.same_coverage(left, right, {"T1"})
+
     def test_wider_panel_with_the_same_subset_passes(self):
         """PLUMB: an arm scored over targets outside --subset is wider, not short."""
         with tempfile.TemporaryDirectory() as td:
