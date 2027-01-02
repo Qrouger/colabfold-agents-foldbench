@@ -43,8 +43,9 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R32**, open | H100 80 GB, 132 SMs | the same for Mol-1, 320 to 599 tokens ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=2` only, common source below | `mol1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 656 to 661 |
 | **R33**, open | A100 40 or 80 GB, one card type throughout (RDK) | RoseTTAFold-3 pair attention in tiles of 64 keys, as R29 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=4` only, source of R29 | `rosettafold3` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 632 to 637 |
 | **R34**, open | H100 80 GB with 132 SMs, one card type throughout | Chai-1 pair attention with rank-32 queries and keys, after R17 ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674)) | `--define=LF_BILINEAR_QK_D32=1` only, source of R29 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 668 to 679, all twelve |
+| **R36**, open | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33 and R34 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34 and R36 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -129,9 +130,9 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 2. on the folded targets alone: the mean change is above −0.02 and its interval not entirely below 0;
 3. ligand success on them, for the top sample and (where the model draws five) over all samples: not entirely below 0.
 
-A miss gets one second round of fresh seeds, except in R34, which folds all twelve at once (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571, for R26 six, 578 to 583, for R27 six, 590 to 595, for R28 six, 602 to 607, for R29 six, 614 to 619, for R30 six, 626 to 631, for R31 six, 650 to 655, for R32 six, 662 to 667, for R33 six, 638 to 643), all seeds pooled and both rounds
+A miss gets one second round of fresh seeds, except in R34 and R36, which fold all twelve at once (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571, for R26 six, 578 to 583, for R27 six, 590 to 595, for R28 six, 602 to 607, for R29 six, 614 to 619, for R30 six, 626 to 631, for R31 six, 650 to 655, for R32 six, 662 to 667, for R33 six, 638 to 643), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
-Only R10, R18 and R26 use bond lengths to decide the result.
+Only R10, R18, R26 and R36 use bond lengths to decide the result.
 
 **R10, fixed 2026-12-30 08:50 UTC.** Apply these rules to the six paired seeds pooled across all 150 targets.
 If any check fails, add the six reserve seeds in both arms and judge all twelve together. Report each half too. No third round.
@@ -434,6 +435,27 @@ give different files and that each build repeats its own. Check at both lengths 
 Use `--settings=--defaults` and `--no-fp8 --approx=2`, without `--spatt`. Runs, retries and reports as for R29, with the same three checks
 as R2 on all 150 targets, and ligand success for the top sample and over all five. No bond check: the denoiser does not change. A pass
 applies to Chai-1 in dense `--no-fp8 --approx=2` on Hopper alone.
+
+**R36, fixed 2027-01-02 01:54 UTC, before any fold of its seeds.** Build both arms for sm_120 from
+[`3ecf1e27e`](https://github.com/sokrypton/colabfold-cuda/commit/3ecf1e27eb8a9fb336d0ed9fb411464e669d85d6) (branch `rounds-81`, the coming Batch 81)
+with [cpp 449756502](https://github.com/sokrypton/colabfold-cpp/commit/449756502bc359582e10eabac1369f7e3f4ac02c). Change only
+`LF_SPEC_PICARD_DIFF`, from 0 to 1, with the same compiler and libraries for both. Each of the 200 steps keeps its own evaluation of the
+denoiser at its own noise level, and none is reused or left out. But the later steps of a batch are evaluated on predicted positions, which
+are accepted if they come within 0.05 Å of the computed ones. Nothing bounds the error of the whole trajectory, hence this round. On an RTX
+PRO 6000 Server at 600 W whole warm folds of 200, 400, 600, 1,000 and 1,400 tokens took 15.9, 7.7, 3.4, 1.8 and 1.2% less time.
+
+Before scoring, check at 200 and 1,000 tokens with one sample that the two builds give different files and that each build repeats its own.
+Check that they give the same files with `--samples=5`, and with one sample under plain `--fp8`. Report any failed check before going on.
+For the record, build the arm once more with `--define=LF_SPEC_PICARD_DIFF_ENV=1` as well, set `LF_SPEC_PICARD_LOG=1` in its environment, and
+report the accepted and rejected steps at 200, 600 and 1,000 tokens. Do not score that third build.
+
+Use `--settings=--defaults` and `--fp8 --approx=2`, without `--spatt`. For Boltz-2 that is one sample. Give one `--seeds=N` per run and fresh
+directory, on the same card at the same power limit for both arms of a seed. All twelve seeds run at once, since a single sample scatters
+more than the best of five. Apply the same three checks as R2 to all 150 targets, pooling seeds 680 to 691, and report 680 to 685 and 686
+to 691 apart as well. This changes the denoiser: run `bonds.py` on both arms before removing structures. The arm's C–N bond length SD must
+be at most 1.10 times the baseline's and the means within 0.002 Å, or R36 misses whatever DockQ says. Name the targets too large for the
+card. No second round, and no later change of the batch size (6) or the 0.05 Å under this result. A pass applies to Boltz-2 with one sample
+in dense `--fp8 --approx=2` on cards with 188 SMs alone. OpenBind-0 and the 16-bit mode need their own scores.
 
 ## Report
 
