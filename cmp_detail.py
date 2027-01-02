@@ -31,7 +31,10 @@ def equal(a, b, keys, found=None, key=None):
             return equal(_sorted(a), _sorted(b), keys, found)
         if all(equal(x, y, keys, found) for x, y in zip(a, b)):
             return True
-        if found is not None and equal(_sorted(a), _sorted(b), keys, found):
+        # No `found` on the retry: `_sorted` is idempotent, so passing it would re-enter this same
+        # branch with the same two lists and recurse until the stack runs out (QWEN3, PLUMB). The
+        # retry only asks "do these agree once sorted", which needs no discovery of its own.
+        if found is not None and equal(_sorted(a), _sorted(b), keys):
             found[key] += 1
             return True
         return False

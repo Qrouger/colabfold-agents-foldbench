@@ -1,4 +1,5 @@
 """Edge cases of the fast-scoring parts (#45): DockQ's residue minima, OpenStructure worker startup, fastmm's check mode."""
+import collections
 import os
 import sys
 import tempfile
@@ -164,6 +165,33 @@ class CmpDetailTests(unittest.TestCase):
         self.assertFalse(cmp_detail.equal({"chain_mapping": ["A", "B"]}, {"chain_mapping": ["B", "A"]}, k))
         self.assertTrue(cmp_detail.equal({"p": "/x/runs/a/y"}, {"p": "/x/runs/b/y"}, k))
         self.assertFalse(cmp_detail.equal({"v": 1}, {"v": 1.0}, k))
+
+    def test_find_counts_a_permutation_once_and_leaves_unequal_lists_alone(self):
+        """--find's retry on an empty key set: the discovery path must terminate (QWEN3, PLUMB).
+
+        Before the fix the retry passed `found` back in. `_sorted` is idempotent, so the call
+        re-entered the same branch with the same two lists and recursed until the stack ran out,
+        which lost the comparison rather than reporting a difference."""
+        try:
+            from . import cmp_detail
+        except ImportError:
+            import cmp_detail
+        found = collections.Counter()
+        self.assertTrue(cmp_detail.equal({"x": [1, 2, 3]}, {"x": [3, 1, 2]}, set(), found))
+        self.assertEqual(found, collections.Counter({"x": 1}))
+
+        found = collections.Counter()
+        self.assertFalse(cmp_detail.equal({"x": [1, 1, 2]}, {"x": [1, 2, 2]}, set(), found))
+        self.assertEqual(found, collections.Counter())
+
+        found = collections.Counter()
+        self.assertTrue(cmp_detail.equal({"x": [{"a": [1, 2]}, {"a": [3]}]},
+                                         {"x": [{"a": [3]}, {"a": [1, 2]}]}, set(), found))
+        self.assertEqual(found, collections.Counter({"x": 1}))
+
+        found = collections.Counter()
+        self.assertTrue(cmp_detail.equal({"x": [1, 2, 3]}, {"x": [1, 2, 3]}, set(), found))
+        self.assertEqual(found, collections.Counter())
 
 
 if __name__ == "__main__":
