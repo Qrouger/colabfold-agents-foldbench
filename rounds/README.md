@@ -44,8 +44,9 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R33**, passed, result below | A100 40 or 80 GB, one card type throughout (RDK) | RoseTTAFold-3 pair attention in tiles of 64 keys, as R29 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=4` only, source of R29 | `rosettafold3` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 632 to 637 |
 | **R34**, open | H100 80 GB with 132 SMs, one card type throughout | Chai-1 pair attention with rank-32 queries and keys, after R17 ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674)) | `--define=LF_BILINEAR_QK_D32=1` only, source of R29 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 668 to 679, all twelve |
 | **R36**, open | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
+| **R39**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1's 256-channel pair projection with FP16 sums, queries and gates stored as bytes from 400 tokens ([#2367](https://github.com/sokrypton/colabfold-cuda/pull/2367), azam-huss) | `--define=LF_CHAI_GIN256_HACC=1 --define=LF_CHAI_GIN256_QBYTES=1`, source of Batch 82 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 740 to 745, after a miss 746 to 751 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34 and R36 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36 and R39 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -452,6 +453,13 @@ give different files and that each build repeats its own. Check at both lengths 
 Use `--settings=--defaults` and `--no-fp8 --approx=2`, without `--spatt`. Runs, retries and reports as for R29, with the same three checks
 as R2 on all 150 targets, and ligand success for the top sample and over all five. No bond check: the denoiser does not change. A pass
 applies to Chai-1 in dense `--no-fp8 --approx=2` on Hopper alone.
+
+**R39, fixed 2027-01-02 04:26 UTC, before any fold of its seeds.** Both arms from Batch 82 at `fc3c5679d`, changing only the two switches. On an
+H100 whole warm folds of 200 to 1,400 tokens took 1.6 to 2.8% less time. All 150 targets, `--settings=--defaults` and `--no-fp8 --approx=2`,
+without `--spatt`, one seed a run. It passes if the whole 95% interval of the change in mean DockQ is above -0.02 and not entirely below 0, and
+the interval of the change in ligand success of the top sample is not entirely below 0. After a miss, seeds 746 to 751 are folded in both
+arms and all twelve decide together. No bond check: the denoiser does not change. A pass applies to Chai-1 in this mode on H100 cards, and
+not to these switches together with R34's rank-32 queries.
 
 **R36, fixed 2027-01-02 01:54 UTC, before any fold of its seeds.** Build both arms for sm_120 from
 [`3ecf1e27e`](https://github.com/sokrypton/colabfold-cuda/commit/3ecf1e27eb8a9fb336d0ed9fb411464e669d85d6) (branch `rounds-81`, the coming Batch 81)
