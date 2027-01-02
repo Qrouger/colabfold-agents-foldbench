@@ -43,7 +43,7 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R32**, open | H100 80 GB, 132 SMs | the same for Mol-1, 320 to 599 tokens ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=2` only, common source below | `mol1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 656 to 661 |
 | **R33**, passed, result below | A100 40 or 80 GB, one card type throughout (RDK) | RoseTTAFold-3 pair attention in tiles of 64 keys, as R29 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=4` only, source of R29 | `rosettafold3` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 632 to 637 |
 | **R34**, open | H100 80 GB with 132 SMs, one card type throughout | Chai-1 pair attention with rank-32 queries and keys, after R17 ([#1674](https://github.com/sokrypton/colabfold-cuda/pull/1674)) | `--define=LF_BILINEAR_QK_D32=1` only, source of R29 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 668 to 679, all twelve |
-| **R36**, open | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
+| **R36**, passed, result below | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
 | **R39**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1's 256-channel pair projection with FP16 sums, queries and gates stored as bytes from 400 tokens ([#2367](https://github.com/sokrypton/colabfold-cuda/pull/2367), azam-huss) | `--define=LF_CHAI_GIN256_HACC=1 --define=LF_CHAI_GIN256_QBYTES=1`, source of Batch 82 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 740 to 745, after a miss 746 to 751 |
 
 R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36 and R39 fold every target, so points 1 and 2 of the rule are one. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
@@ -83,6 +83,13 @@ OpenBind-0 in dense `--no-fp8 --approx=2` on A100 cards.
 success 67.2% in both builds. No overflow retries. 27 targets changed. The other three of the 30 have fewer than 768 tokens as Boltz-2
 counts them. Recomputed here from the [published tables](https://gist.github.com/sokrypton/e09a56e8993bde871c66b15bd9f3e0eb). The switch goes
 on in batch 81, for Boltz-2 in dense `--no-fp8 --approx=2` on A100 cards.
+
+**R36, result** (twelve seeds, 680 to 691, folded by OSYDEN on an RTX PRO 6000 Workstation at 450 W): passed. Mean DockQ over all targets
+-0.00009 [-0.00018, +0.00001], 1,656 pairs, and no pair moved across the acceptable line. No ligand result changed: success 63.7% in both
+builds. C–N bond length SD 0.0206 against 0.0192 Å, 1.07 times, and the means within 0.0002 Å. No overflow retries. Recomputed here from the
+[published tables](https://github.com/Osyden/colabfold-cuda/releases/tag/r36-boltz2-2251-foldbench-tables). In the same runs targets of up to
+500 tokens took 6.3% less time, those of 501 to 1,024 tokens 1.2% less and longer ones 0.6% more. The switch goes on in batch 82 for
+Boltz-2 with one sample in dense `--fp8 --approx=2` on cards with 188 SMs, up to 1,024 tokens. Longer folds keep the reference's files.
 
 **R33, result** (six seeds, 632 to 637, folded by RDK on an A100 40 GB): passed. Mean DockQ over all targets +0.0001 [-0.0011, +0.0015],
 828 pairs, and +0.0002 [-0.0030, +0.0046] over the 30 targets of 768 tokens and more. Ligand success +0.5 points [+0.0, +1.6] for the top
