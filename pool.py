@@ -262,7 +262,7 @@ def same_coverage(a, b, wanted, allow=False):
     short by the same number on different interfaces, and the message says so."""
     runs = list(dict.fromkeys(list(a) + list(b)))
     cov = {r: c for r, c in ((r, coverage_of(r)) for r in runs) if c is not None}
-    if len(cov) < 2:
+    if not cov:
         return                              # runs scored before coverage.csv
     named = {r: c for r, c in cov.items() if all(v[4] is not None for v in c.values())}
 

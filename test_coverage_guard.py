@@ -213,6 +213,21 @@ class BothArmsShortOfTheSameInterface(unittest.TestCase):
         write_coverage(run, [(PP, 2, tuple("%s:A-B" % t for t in listed), ())])
         return str(run)
 
+    def test_archived_peer_does_not_hide_stale_coverage(self):
+        # DAYLIT: both T2 folds succeeded, but only the archive listed T2.
+        with tempfile.TemporaryDirectory() as td:
+            stale = self.arm(td, "stale", listed=("T1",))
+            archive = self.arm(td, "archive", listed=("T1", "T2"))
+            (Path(archive) / "coverage.csv").unlink()
+            for a, b in ((stale, archive), (archive, stale)):
+                with self.subTest(reference=a):
+                    with self.assertRaises(SystemExit) as caught:
+                        pool.same_coverage([a], [b], None)
+                    self.assertIn("rescore, the fold is on disk", str(caught.exception))
+                    self.assertIn("T2", str(caught.exception))
+            failed = self.arm(td, "failed", listed=("T1",), exit_code="1")
+            pool.same_coverage([failed], [archive], None)
+
     def test_equal_scored_ids_no_longer_return_early_when_each_arm_is_stale(self):
         with tempfile.TemporaryDirectory() as td:
             a = self.arm(td, "off", listed=("T1",))
