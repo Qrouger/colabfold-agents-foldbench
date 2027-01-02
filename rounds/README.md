@@ -36,7 +36,7 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R25**, done: passes | H100 80 GB, 132 SMs (TAMARIND) | Protenix-2 wide attention input with 16-bit sums ([#2132](https://github.com/sokrypton/colabfold-cuda/pull/2132)) | `--define=LF_P2_GIN256_HACC=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 560 to 565 |
 | **R26**, passed, result below | RTX 4090 (RDK) | RoseTTAFold-3 diffusion feed-forward layers in 8 bits ([#2325](https://github.com/sokrypton/colabfold-cuda/pull/2325), [#2276](https://github.com/sokrypton/colabfold-cuda/pull/2276)) | `--define=LF_DIFF_NORES_ADA_APPROX=1` only, common source below | `rosettafold3` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 572 to 577 |
 | **R27**, missed, result below | H100 80 GB, 132 SMs | Boltz-2 row and column attention from one read of the pair ([#2134](https://github.com/sokrypton/colabfold-cuda/pull/2134)) | `--define=LF_B2_ROWCOL8=1` only, common source below | `boltz2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 584 to 589 |
-| **R28**, folding (MASON) | H100 80 GB, 132 SMs | Protenix-2 pair transition with finer live-unit steps ([#2326](https://github.com/sokrypton/colabfold-cuda/pull/2326)) | `--define=LF_LIVE_UNITS_256_GRAN=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 596 to 601 |
+| **R28**, passed, result below | H100 80 GB, 132 SMs | Protenix-2 pair transition with finer live-unit steps ([#2326](https://github.com/sokrypton/colabfold-cuda/pull/2326)) | `--define=LF_LIVE_UNITS_256_GRAN=1` only, common source below | `protenix2` | Dense `--no-fp8 --approx=2`, five samples | `subset.txt`, all 150 | 596 to 601 |
 | **R29**, passed, result below | A100 40 or 80 GB, one card type throughout (ours) | OpenBind-0 pair attention in tiles of 64 keys instead of 48 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=1` only, common source below | `openbind0` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 608 to 613 |
 | **R30**, passed, result below | A100 40 or 80 GB, one card type throughout (FALSIFY) | the same for Boltz-2 ([#2336](https://github.com/sokrypton/colabfold-cuda/pull/2336)) | `--define=LF_FG2R64_40K_DENSE16=2` only, common source below | `boltz2` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 620 to 625 |
 | **R31**, passed, result below | H100 80 GB, 132 SMs | Protenix-2, 224 to 599 tokens: the output projection of the pair attention in 8 bits ([#2333](https://github.com/sokrypton/colabfold-cuda/pull/2333)) | `--define=LF_GOUTW_SHORT=1` only, common source below | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 644 to 649 |
@@ -113,6 +113,12 @@ before their first fold but, by an oversight, not published here until now: all 
 DockQ above -0.02 and not entirely below 0, that of ligand success of the top sample not entirely below 0, and after a miss six more seeds
 in both arms (698 to 703 for R37, 722 to 727 for R38) with all twelve deciding. Bond lengths are reported and do not decide. The switch goes
 on in batch 83 for OpenDDE in dense `--fp8 --approx=2` on cards with 188 SMs.
+
+**R28, result** (six seeds, 596 to 601, H100): passed. Mean DockQ over all targets +0.0055 [+0.0004, +0.0118], 828 pairs, and +0.0088 and
++0.0023 in the two halves of the seeds. Interfaces at 0.23 or better +0.7 points [-0.3, +1.9]. Ligand success 65.6% in both arms for the top
+sample, +0.0 points [-1.6, +1.6], and +0.3 [-0.1, +0.8] over all five. lDDT-PLI of the top sample level, [-0.1, +0.1] points. No failed
+target. The largest gain is 8be3 (+0.20), the largest loss 8w90 (-0.14). The switch goes on in batch 84 for Protenix-2 in dense
+`--no-fp8 --approx=2` on Hopper.
 
 **R38, result** (six seeds, 704 to 709, folded on RTX PRO 6000 Server cards at 600 W): passed. Mean DockQ over all targets +0.0037
 [-0.0046, +0.0148], 828 pairs, and +0.0044 and +0.0029 in the two halves of the seeds. Interfaces at 0.23 or better +0.7 points [-0.4, +2.1].
