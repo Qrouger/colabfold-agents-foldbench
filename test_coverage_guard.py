@@ -25,6 +25,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -181,6 +182,101 @@ class CountOnlyFallback(unittest.TestCase):
                           str(caught.exception))
 
 
+class BothArmsShortOfTheSameInterface(unittest.TestCase):
+    """ORBIT's two fixtures. Equal scored_ids used to return early, whatever each arm was
+    short of; and a shortfall the run declares itself must reach the scoring rule instead."""
+
+    def arm(self, root, name, *, listed, exit_code="0"):
+        """T1 and T2 asked at seed 50, `listed` named in prediction_reference.csv."""
+        run = Path(root) / name
+        for t in ("T1", "T2"):
+            d = run / "pred" / t
+            d.mkdir(parents=True, exist_ok=True)
+            (d / ("%s.cif" % t)).write_text("data_%s\n" % t)
+            (d / ("%s_sample0.cif" % t)).write_text("data_%s\n" % t)
+            with open(d / ("%s_ranking_scores.csv" % t), "w", newline="") as f:
+                f.write("seed,sample,ranking_score\n50,0,0.9\n")
+        with open(run / "status.csv", "w", newline="") as f:
+            f.write("pdb_id,exit,seconds,tokens\n")
+            for t in ("T1", "T2"):
+                f.write("%s,%s,10.0,500\n" % (t, exit_code if t == "T2" else "0"))
+        tdir = run / "eval" / "targets"
+        tdir.mkdir(parents=True, exist_ok=True)
+        with open(tdir / (PP + ".csv"), "w", newline="") as f:
+            f.write("pdb_id,interface_chain_id_1,interface_chain_id_2\nT1,A,B\nT2,A,B\n")
+        rd = run / "eval" / "run"
+        rd.mkdir(parents=True, exist_ok=True)
+        with open(rd / "prediction_reference.csv", "w", newline="") as f:
+            f.write("pdb_id,seed,sample,ranking_score,prediction_path\n")
+            for t in listed:
+                f.write("%s,50,0,0.9,%s\n" % (t, run / "pred" / t / ("%s_sample0.cif" % t)))
+        write_coverage(run, [(PP, 2, tuple("%s:A-B" % t for t in listed), ())])
+        return str(run)
+
+    def test_equal_scored_ids_no_longer_return_early_when_each_arm_is_stale(self):
+        with tempfile.TemporaryDirectory() as td:
+            a = self.arm(td, "off", listed=("T1",))
+            b = self.arm(td, "on", listed=("T1",))
+            # the sets are equal, which is what used to pass
+            self.assertEqual(pool.coverage_of(a)[PP][4], pool.coverage_of(b)[PP][4])
+            with self.assertRaises(SystemExit) as caught:
+                pool.same_coverage([a], [b], None)
+            message = str(caught.exception)
+            self.assertIn("interface_protein_protein 1/2", message)
+            self.assertIn("rescore, the fold is on disk", message)
+            self.assertIn("T2", message)
+
+    def test_a_declared_failure_reaches_the_scoring_rule_instead(self):
+        with tempfile.TemporaryDirectory() as td:
+            a = self.arm(td, "off", listed=("T1", "T2"))
+            b = self.arm(td, "on", listed=("T1",), exit_code="1")
+            with self.assertRaises(SystemExit) as caught:
+                pool.same_coverage([a], [b], None)
+            # it still stops, because the arms scored different interfaces, and it says which
+            message = str(caught.exception)
+            self.assertIn("did not score the same interfaces", message)
+            self.assertIn("T2:A-B", message)
+            # but the cause is the run's own declaration, not a stale reference
+            self.assertIn("non-zero exit", message)
+            self.assertNotIn("rescore, the fold is on disk", message)
+
+    def test_a_declared_failure_alone_does_not_stop_a_pair(self):
+        """Both arms short of T2, the candidate declaring it: nothing here to diagnose."""
+        with tempfile.TemporaryDirectory() as td:
+            a = self.arm(td, "off", listed=("T1",), exit_code="1")
+            b = self.arm(td, "on", listed=("T1",), exit_code="1")
+            pool.same_coverage([a], [b], None)          # must not raise
+
+
+class ArchiveProvenance(unittest.TestCase):
+    """PLUMB: the normal archive keeps no pred/, eval/targets/ or coverage.csv, so an absent
+    structure there says nothing about whether the fold ran."""
+
+    def test_no_eval_targets_reads_as_unknown_not_as_no_cause(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td) / "archived"
+            run.mkdir()
+            self.assertIsNone(pool.shortfall_cause(str(run)))
+
+    def test_a_short_archive_is_still_reported_with_the_cause_left_open(self):
+        """Short by its own coverage.csv is a recorded fact, not an inference from a missing file."""
+        with tempfile.TemporaryDirectory() as td:
+            a = write_coverage(Path(td) / "off", [(PP, 10, ids_for("9bt4-assembly1", 9), ())])
+            b = write_coverage(Path(td) / "on", [(PP, 10, ids_for("9bt4-assembly1", 10), ())])
+            with self.assertRaises(SystemExit) as caught:
+                pool.same_coverage([str(a)], [str(b)], None)
+            message = str(caught.exception)
+            self.assertIn("cause not determined from this run's files", message)
+            self.assertNotIn("never folded", message)
+
+    def test_a_complete_archive_passes(self):
+        with tempfile.TemporaryDirectory() as td:
+            ids = ids_for("9bt4-assembly1", 10)
+            a = write_coverage(Path(td) / "off", [(PP, 10, ids, ())])
+            b = write_coverage(Path(td) / "on", [(PP, 10, ids, ())])
+            pool.same_coverage([str(a)], [str(b)], None)        # must not raise
+
+
 class ScoredIdsColumn(unittest.TestCase):
     def test_count_and_ids_must_agree(self):
         with tempfile.TemporaryDirectory() as td:
@@ -254,10 +350,18 @@ class ShortfallCause(unittest.TestCase):
             run = self.build(td, "8zzz-assembly1", top="data_8zzz\n", ranks=True)
             self.assertEqual(pool.shortfall_cause(run), {"8zzz-assembly1": "stale reference"})
 
-    def test_non_zero_exit_is_a_failed_fold(self):
+    def test_non_zero_exit_is_a_declared_failure(self):
+        """The run says so itself, so it is not a stale-input diagnostic (PLUMB)."""
         with tempfile.TemporaryDirectory() as td:
             run = self.build(td, "8zzz-assembly1", exit_code="1", top="data_8zzz\n", ranks=True)
-            self.assertEqual(pool.shortfall_cause(run), {"8zzz-assembly1": "fold failed"})
+            self.assertEqual(pool.shortfall_cause(run), {"8zzz-assembly1": "declared failure"})
+
+    def test_no_pred_directory_infers_nothing(self):
+        """A normal archive keeps no pred/, so an absent structure is not a failed fold (PLUMB)."""
+        with tempfile.TemporaryDirectory() as td:
+            run = self.build(td, "8zzz-assembly1", top="data_8zzz\n", ranks=True)
+            shutil.rmtree(os.path.join(run, "pred"))
+            self.assertEqual(pool.shortfall_cause(run), {"8zzz-assembly1": "provenance unknown"})
 
     def test_listed_target_is_not_a_shortfall(self):
         with tempfile.TemporaryDirectory() as td:
