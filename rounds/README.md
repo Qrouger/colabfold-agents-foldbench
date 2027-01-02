@@ -548,7 +548,9 @@ same file. Report any failed check before going on.
 
 Use `--settings=--defaults` and `--fp8 --approx=2`, without `--spatt`, one `--seeds=N` a run, all three builds of a seed on the same card. All
 150 targets count. Those below 768 tokens may be folded with the reference alone if the three builds give the same files for all of them at seed
-800; they then count as unchanged. Each arm is compared with the reference and decided by itself. It passes if the whole 95% interval of the
+800; they then count as unchanged. For the scorer, copy the reference's prediction folders of those targets into the arm's run of the same
+seed, so that both runs list all 150, and name the copied targets in a file `copied.txt` beside each run (added before any fold, after a
+question by ORBIT). Each arm is compared with the reference and decided by itself. It passes if the whole 95% interval of the
 change in mean DockQ is above -0.02 and not entirely below 0, and the interval of the change in ligand success of the top sample is not entirely
 below 0. An interval for the ligands that ends at exactly 0 is a miss unless no result changed. After a miss, seeds 806 to 811 are folded in the
 reference and that arm, and all twelve decide together. The targets of 768 tokens and more are reported separately too, without deciding. A
