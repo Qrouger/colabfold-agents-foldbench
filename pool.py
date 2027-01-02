@@ -140,15 +140,22 @@ def same_command_line(a, b, allow=False):
             extra = []                       # written before the field existed: no flags
         else:
             extra = meta["extra"]
+            if extra is None:
+                return Unreadable("extra is null, which is not an absent field")
             if not isinstance(extra, list):
                 return Unreadable(f"extra is {type(extra).__name__}, not a list")
-            bad = next((x for x in extra if not isinstance(x, str)), None)
-            if bad is not None:
-                return Unreadable(f"extra holds {type(bad).__name__} {bad!r}, not a string")
-        raw = meta.get("settings")
+            for i, x in enumerate(extra):
+                # Not next(..., None): None is a legal JSON token, so a default of None
+                # cannot mark "found nothing" and ["--approx=2", null] walked straight
+                # through, to raise TypeError later while formatting the mismatch (ORBIT).
+                if not isinstance(x, str):
+                    return Unreadable(
+                        f"extra[{i}] is {type(x).__name__} {x!r}, not a string")
+        raw = meta.get("settings", "")
         if raw is None:
-            raw = ""                         # same: absent is no flags, not unreadable
-        elif not isinstance(raw, str):
+            # An explicit null is a value, not an omission; only an absent field is legacy.
+            return Unreadable("settings is null, which is not an absent field")
+        if not isinstance(raw, str):
             return Unreadable(f"settings is {type(raw).__name__}, not a string")
         try:
             settings = shlex.split(raw)

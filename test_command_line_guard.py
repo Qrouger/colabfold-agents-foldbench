@@ -162,6 +162,51 @@ class SameCommandLineTests(unittest.TestCase):
             b = run_with(root, "b", [], settings=None, sha="cafe")
             pool.same_command_line([a], [b])
 
+    def test_a_null_inside_extra_is_unreadable_on_both_sides(self):
+        """next(..., None) could not tell a null token from "found nothing" (ORBIT)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", ["--approx=2", None])
+            b = run_with(root, "b", ["--approx=2", None])
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [b])
+            self.assertIn("extra[1] is NoneType", str(e.exception))
+
+    def test_a_null_inside_extra_on_one_seed_does_not_raise_while_reporting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = [run_with(root, f"a{s}", ["--fp8"], sha="aa") for s in (50, 55)]
+            b = [run_with(root, "b50", ["--fp8"], sha="bb"),
+                 run_with(root, "b55", ["--fp8", None], sha="bb")]
+            for allow in (False, True):
+                with self.assertRaises(SystemExit) as e:
+                    pool.same_command_line(a, b, allow=allow)
+                self.assertIn("cannot be read", str(e.exception))
+
+    def test_an_explicit_null_settings_is_not_an_absent_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", [], settings=None)          # field omitted
+            b = root / "b"
+            b.mkdir()
+            (b / "run.json").write_text(json.dumps({"targets": ["t1"], "settings": None,
+                                                    "extra": []}), encoding="utf-8")
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [str(b)])
+            self.assertIn("settings is null", str(e.exception))
+
+    def test_an_explicit_null_extra_is_not_an_absent_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = run_with(root, "a", None)                       # field omitted
+            b = root / "b"
+            b.mkdir()
+            (b / "run.json").write_text(json.dumps({"targets": ["t1"], "settings": SETTINGS,
+                                                    "extra": None}), encoding="utf-8")
+            with self.assertRaises(SystemExit) as e:
+                pool.same_command_line([a], [str(b)])
+            self.assertIn("extra is null", str(e.exception))
+
     def test_one_flag_more_is_a_difference_even_with_a_shared_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
