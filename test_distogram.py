@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import shlex
 import stat
 import subprocess
 import sys
@@ -15,7 +16,9 @@ import numpy as np
 
 import distogram as dg
 
-FAKE = '''#!/usr/bin/env python3
+# The suite may run via an absolute venv Python without activating it on PATH.
+FAKE = """#!/bin/sh
+exec %s - "$@" <<'PYTHON'
 import sys
 import numpy as np
 a = dict(x[2:].split("=", 1) for x in sys.argv[1:] if "=" in x)
@@ -30,7 +33,8 @@ for i, line in enumerate(open(a["batch"])):
     np.save(line.split()[0].replace(".cif", "_distogram.npy"), p)
 if "--failed" in sys.argv:
     sys.exit(1)
-'''
+PYTHON
+""" % shlex.quote(sys.executable)
 
 
 class DistogramTests(unittest.TestCase):
@@ -84,6 +88,8 @@ class DistogramTests(unittest.TestCase):
                                         f"--arm={exe} {flag}", "--targets=aaaa,bbbb"], capture_output=True, text=True)
                     self.assertNotEqual(r.returncode, 0)
                     self.assertIn(message, r.stderr)
+                    if flag == "--partial":
+                        self.assertIn("exit 0, 1 of 2 distograms", r.stderr)
                     self.assertNotIn("distance to the reference", r.stdout)
 
     def test_mmaps_closed_before_cleanup(self):
