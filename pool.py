@@ -106,7 +106,8 @@ def checked_pairs(pairs, wanted=None, same_count=True):
 def top(run, listed=None, wanted=None):
     """(target, chain, chain) -> DockQ in the one sample the model ranks first of the target (ties: the lowest seed, then
     sample); an interface that sample has no score for is reported, never taken from another sample, and so is every
-    interface of a target none of whose samples has a finite ranking score. Every interface the run lists is added to `listed`"""
+    interface of a target none of whose samples has a finite ranking score. Every interface the run lists is added to `listed`.
+    Check required columns for every row in the requested targets before filtering by prediction or sample."""
     seen_top, seen = {}, set()
     with open(os.path.join(run, "eval/run/prediction_reference.csv"), newline="") as fp:
         best, unranked = top_samples(selected(csv.DictReader(fp), wanted))

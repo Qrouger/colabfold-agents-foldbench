@@ -196,6 +196,18 @@ class LigandsTopValidationTests(unittest.TestCase):
         header = "pdb_id,native_chain_id_1,native_chain_id_2,ligand_id,seed,sample,rmsd,lddt-pli\n"
         (run / "raw/interface_protein_ligand_ost.csv").write_text(header + "".join(ligand_rows))
 
+    def test_validate_row_width_before_filtering_predictions(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            for target in ("a", "b"):
+                # Nonwinning sample of a, or b absent from the prediction table.
+                self._setup_run(root, [f"{target},A,B,X,1,1,1"])
+                for read in (ligands.top, ligands.all_samples):
+                    with self.subTest(target=target, reader=read.__name__):
+                        with self.assertRaisesRegex(ValueError, "missing lddt-pli"):
+                            read(root, {target})
+                        self.assertEqual(read(root, {"other"}), {})
+
     def test_missing_ligand_score_field_is_not_an_explicit_blank(self):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)

@@ -53,6 +53,7 @@ def all_samples(run, wanted=None):
 
 
 def _scores(run, wanted, every):
+    """Check required columns for every row in the requested targets before filtering by prediction or sample."""
     with open(os.path.join(run, "eval/run/prediction_reference.csv"), newline="") as f:
         rows = pool.selected(csv.DictReader(f), wanted)
         if every:
@@ -69,12 +70,12 @@ def _scores(run, wanted, every):
         if "ligand_success" in (raw.fieldnames or []):
             raise ValueError(f"{run}: joint success column in a legacy comparison. Use --joint for both sides.")
         for r in pool.selected(raw, wanted):
-            if r["pdb_id"] not in selected: continue
             # DictReader pads a truncated row with None. Dropping it as unscored
             # can remove a reference success from the comparison denominator.
             for field in ("native_chain_id_1", "native_chain_id_2", "ligand_id", "seed", "sample", "rmsd", "lddt-pli"):
                 if r.get(field) is None:
                     raise ValueError(f"{path}:{raw.line_num}: missing {field} field")
+            if r["pdb_id"] not in selected: continue
             sample = sample_id(r)
             if sample not in selected[r["pdb_id"]]: continue
             try: v = float(r["rmsd"]), float(r["lddt-pli"])
