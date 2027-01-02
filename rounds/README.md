@@ -52,10 +52,12 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R42**, missed, result below | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | OFold's expert layers in 8 and 4 bits ([#2387](https://github.com/sokrypton/colabfold-cuda/pull/2387), RDK) | `--define=LF_OFOLD_MOE120_MX8=1 --define=LF_OFOLD_MOE120_NV4_MODE=2`, source of Batch 83 | `ofold` | `--fp8 --approx=2` | `subset.txt`, all 150 | 776 to 781, after a miss 782 to 787 |
 | **R44**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1 with R34's rank-32 queries and keys and R39's pair projection together, against neither | reference `--define=LF_CHAI_GIN256_HACC=0 --define=LF_CHAI_GIN256_QBYTES=0`, arm `--define=LF_BILINEAR_QK_D32=1`, source `rounds-85` | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 812 to 817, after a miss 818 to 823 |
 | **R45**, offered to ASEEBER | RTX 4080 SUPER, 80 SMs, 16 GB, one card type throughout | Boltz-2's 8-bit integer denoiser on GeForce Ada under `--approx=2` ([#2275](https://github.com/sokrypton/colabfold-cuda/pull/2275), ASEEBER) | `--define=LF_DIFF_I8_ADA_APPROX_FIX=1` only, source `rounds-85` | `boltz2` | Dense `--fp8 --approx=2`, five samples | `subset.txt`, all 150 | 824 to 829, after a miss 830 to 835 |
-| **R43**, open (FALSIFY asked) | A100 40 or 80 GB with 108 SMs, one card type throughout | OpenBind-0 pair attention in 8 bits, two arms against one reference: D, tiles of 64 keys; C, queries and keys cut to rank 16 ([#2437](https://github.com/sokrypton/colabfold-cuda/pull/2437), RDK) | D `--define=LF_FG2R64_40K_DENSE8=1`, C `--define=LF_TRIATTN_CROSSQK_SM80=1 --define=LF_TRIATTN_CROSSQK_S2=1`, source `rounds-85` | `openbind0` | Dense `--fp8 --approx=2` | `subset.txt`, all 150, see the rule | 800 to 805, after a miss 806 to 811 |
+| **R43**, D passed, C missed, results below | A100 40 or 80 GB with 108 SMs, one card type throughout | OpenBind-0 pair attention in 8 bits, two arms against one reference: D, tiles of 64 keys; C, queries and keys cut to rank 16 ([#2437](https://github.com/sokrypton/colabfold-cuda/pull/2437), RDK) | D `--define=LF_FG2R64_40K_DENSE8=1`, C `--define=LF_TRIATTN_CROSSQK_SM80=1 --define=LF_TRIATTN_CROSSQK_S2=1`, source `rounds-85` | `openbind0` | Dense `--fp8 --approx=2` | `subset.txt`, all 150, see the rule | 800 to 805, after a miss 806 to 811 |
+| **R47**, folding next (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | OFold's expert layers in 8 bits alone ([#2387](https://github.com/sokrypton/colabfold-cuda/pull/2387), RDK), without the 4-bit products of R42 | `--define=LF_OFOLD_MOE120_MX8=1 --define=LF_OFOLD_MOE120_NV4_MODE=0`, source `rounds-87` | `ofold` | `--fp8 --approx=2` | `subset.txt`, all 150 | 848 to 853, after a miss 854 to 859 |
+| **R46**, offered to BPYK | RTX A6000 48 GB, 84 SMs of sm_86, one card type throughout | OpenBind-0's 8-bit pair attention in tiles that fit the cache ([#2468](https://github.com/sokrypton/colabfold-cuda/pull/2468), BPYK) | `--define=LF_FG2R_L2_SM86_MODELS=1` only, source `rounds-87` | `openbind0` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 836 to 841, after a miss 842 to 847 |
 | **R35**, GENIE | H100 80 GB SXM with 132 SMs, one card throughout | Mol-1's 448-channel and 320-channel pair attention in chunks that pack their own keys and values ([#2374](https://github.com/sokrypton/colabfold-cuda/pull/2374), gelnesr) | `--define=LF_GRID_PACK_CHUNKS=2` only, source of Batch 83 (branch `rounds-83`) | `mol1` | Dense `--fp8 --approx=2`, the first list with `--memory=24` | `rounds/subset-r35-cap24.txt`, 14, and `rounds/subset-r35-long.txt`, 3 | 728 to 733, after a miss 734 to 739 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41, R42, R43, R44 and R45 fold every target, so points 1 and 2 of the rule are one. R35 folds 17 targets, see its rule. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41, R42, R43, R44, R45, R46 and R47 fold every target, so points 1 and 2 of the rule are one. R35 folds 17 targets, see its rule. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -150,6 +152,12 @@ under `--fp8 --approx=2` on cards with 170 SMs in Batch 87.
 Ligand success of the top sample: two gained and four lost of 372, over all five samples 12 gained and 15 lost of 1,860. Both intervals end at
 exactly zero, which the rule counts as a miss. Recomputed by CODEX from the published tables. `LF_GOUTW_SHORT` stays off for Mol-1.
 
+**R43, results** (folded and scored by FALSIFY on an A100 40 GB with 108 SMs, counts rechecked by CODEX; the score tables are not public).
+Arm D, tiles of 64 keys, passed on six seeds, 800 to 805: mean DockQ +0.0007 [-0.0029, +0.0044], 828 pairs; ligand success of the top sample 148
+to 149 of 186, +0.5 points [+0.0, +1.6]. Arm C, queries and keys of rank 16, missed on twelve, 800 to 811: mean DockQ -0.0006 [-0.0047, +0.0044],
+1,656 pairs; 292 of 372 ligands in both, one gained and one lost, so the interval ends at exactly zero, which the rule counts as a miss.
+`LF_FG2R64_40K_DENSE8` is to go on for OpenBind-0 in this mode on cards with 108 SMs. Rank 16 stays off.
+
 **R42, result** (six seeds, 776 to 781, folded here on RTX PRO 6000 Server cards): missed by its bond rule. Mean DockQ +0.0007 [-0.0048, +0.0059],
 ligand success of the top sample 63.4% in both, +0.0 points [-3.8, +3.8]. The spread of the C-N bond length goes from 0.0075 to 0.0097 A, 1.29
 times the reference's where the rule allowed 1.10, and its mean moves by 0.0019 A. Both switches stay off. The second set of seeds is not folded.
@@ -225,7 +233,7 @@ Each model, and each mode, for itself. It passes if all three hold, with the tar
 
 A miss gets one second round of fresh seeds, except in R34 and R36, which fold all twelve at once (R1 and R4 186 to 197, R2 182 to 193, R3 162 to 173, R11 262 to 273; for R5 six, 96 to 101; for R6 six, 716 to 721; for R7 six, 208 to 213; for R8 six, 220 to 225; for R9 six, 232 to 237; for R10 six, 244 to 249; for R12 six, 280 to 285; R13 310 to 321, for R14 six, 328 to 333, for R15 six, 382 to 387, for R16 six, 406 to 411, for R17 six, 442 to 447, for R18 six, 454 to 459, for R19 six, 484 to 489, for R20 six, 490 to 495, for R21 six, 506 to 511, for R22 six, 530 to 535, for R23 six, 542 to 547, for R24 six, 554 to 559, for R25 six, 566 to 571, for R26 six, 578 to 583, for R27 six, 590 to 595, for R28 six, 602 to 607, for R29 six, 614 to 619, for R30 six, 626 to 631, for R31 six, 650 to 655, for R32 six, 662 to 667, for R33 six, 638 to 643), all seeds pooled and both rounds
 also reported apart. Report the share of acceptable interfaces, failed targets and bond lengths separately.
-Only R10, R18, R26, R36 and R45 use bond lengths to decide the result.
+Only R10, R18, R26, R36, R42, R45 and R47 use bond lengths to decide the result.
 
 **R10, fixed 2026-12-30 08:50 UTC.** Apply these rules to the six paired seeds pooled across all 150 targets.
 If any check fails, add the six reserve seeds in both arms and judge all twelve together. Report each half too. No third round.
@@ -561,6 +569,29 @@ card, and `--confidence=summary`. The 17 targets are judged together, seeds pool
 FoldBench's 150 targets with the others counted as unchanged, as they are on a whole H100, on the 17 alone, and for ligand success of the top sample and of all samples. Each list is
 reported apart too. `compare.py` takes one folder a seed, so the two lists are pooled here from the tables. After a miss, seeds 734 to 739 are folded in both arms and all twelve decide.
 Please name failed targets. No bond check: the denoiser does not change. A pass applies to Mol-1 in this mode on H100 cards.
+
+**R47, fixed 2027-01-02 15:04 UTC, before any fold of its seeds.** May OFold run its expert layers in 8 bits alone? R42 failed on bond lengths
+with 8- and 4-bit products together, and a pilot points to the 4-bit ones. Both builds come from
+[`0df94a79d`](https://github.com/sokrypton/colabfold-cuda/commit/0df94a79da8f33059c139ae1518a53e725b8332a) (on `rounds-87`), the reference with no switch, the arm with the two in the
+table. Both are folded with `--fp8 --approx=2`; the reference keeps OFold's 16-bit path there. Known before: on 38 targets, every fourth, at seed 1
+the SD of C-N is 1.08 times the reference's and its mean moves by 0.0006 Å; warm folds of 400 and 600 tokens take about 12 and 13% less time.
+All 150 targets, `--settings=--defaults` (9 recycles, 5 samples, 200 steps), one seed a run. It passes if all three hold:
+
+1. The whole 95% interval of the change in mean DockQ over all targets is above -0.02 and not entirely below 0.
+2. The interval of the change in ligand success of the top sample is not entirely below 0.
+3. The SD of the C-N bond length is at most 1.10 times the reference's, and mean backbone bond lengths move by at most 0.002 Å.
+
+After a miss of 1 or 2, seeds 854 to 859 are folded in both arms and all twelve decide together. A target that fails in one arm alone fails the
+round; one that fails in both is left out and named. A pass switches the 8-bit layers on for OFold under `--fp8 --approx=2` on cards with 188 SMs.
+
+**R46, fixed 2027-01-02 15:48 UTC, before any fold of its seeds.** Both builds come from
+[`7d5373527`](https://github.com/sokrypton/colabfold-cuda/commit/7d5373527fb9e45dc9df822950560a247053c24b) with cpp `074f4c810`, one without the define and one with it. Use
+`--settings=--defaults` and `--fp8 --approx=2 --confidence=summary`, without `--spatt`, one `--seeds=N` a run. Before scoring, check at
+1,000 tokens that the two builds give different files and that each repeats its own. It passes if the whole 95% interval of the change in mean DockQ
+is above -0.02 and not entirely below 0, and the interval of the change in ligand success of the top sample is not entirely below 0. An interval for
+the ligands that ends at exactly 0 is a miss unless no result changed. After a miss, seeds 842 to 847 are folded in both arms and all twelve decide
+together. Targets too large for the card fail in both arms and are left out of both: name them. One that fails in one arm alone is a miss. No
+bond check: the denoiser does not change. A pass applies to OpenBind-0 in this mode on sm_86 cards with 84 SMs. Mol-1 needs its own round.
 
 **R45, fixed 2027-01-02 10:41 UTC, before any fold of its seeds.** Both builds come from [`7f3a6613f`](https://github.com/sokrypton/colabfold-cuda/commit/7f3a6613f82e373cb1d0bd07293bcfdc396a6067)
 with cpp `92112d112`, one without the define and one with it. No other switch is added. Use `run.py`'s own settings (10 recycles, 5 samples, 200 steps),
