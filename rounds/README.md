@@ -50,9 +50,10 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R40**, AZML-NEON | RTX 5090, 170 SMs, one card throughout | OpenDDE's 8-bit pair attention in tiles of 128 keys, as in R37 ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15, timed on this card by ramithuh) | `--define=LF_WIDE_F8_MODELS_SM12=2` only, source of Batch 82 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 764 to 769, after a miss 770 to 775 |
 | **R41**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, one card type throughout | Chai-1's 8-bit pair attention with rank-32 queries and keys from 768 tokens ([#2371](https://github.com/sokrypton/colabfold-cuda/pull/2371), RDK) | `--define=LF_CHAI_QK32_SM12=1` only, source of Batch 82 | `chai1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 752 to 757, after a miss 758 to 763 |
 | **R42**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | OFold's expert layers in 8 and 4 bits ([#2387](https://github.com/sokrypton/colabfold-cuda/pull/2387), RDK) | `--define=LF_OFOLD_MOE120_MX8=1 --define=LF_OFOLD_MOE120_NV4_MODE=2`, source of Batch 83 | `ofold` | `--fp8 --approx=2` | `subset.txt`, all 150 | 776 to 781, after a miss 782 to 787 |
+| **R43**, open (FALSIFY asked) | A100 40 or 80 GB with 108 SMs, one card type throughout | OpenBind-0 pair attention in 8 bits, two arms against one reference: D, tiles of 64 keys; C, queries and keys cut to rank 16 ([#2437](https://github.com/sokrypton/colabfold-cuda/pull/2437), RDK) | D `--define=LF_FG2R64_40K_DENSE8=1`, C `--define=LF_TRIATTN_CROSSQK_SM80=1 --define=LF_TRIATTN_CROSSQK_S2=1`, source `rounds-85` | `openbind0` | Dense `--fp8 --approx=2` | `subset.txt`, all 150, see the rule | 800 to 805, after a miss 806 to 811 |
 | **R35**, GENIE | H100 80 GB SXM with 132 SMs, one card throughout | Mol-1's 448-channel and 320-channel pair attention in chunks that pack their own keys and values ([#2374](https://github.com/sokrypton/colabfold-cuda/pull/2374), gelnesr) | `--define=LF_GRID_PACK_CHUNKS=2` only, source of Batch 83 (branch `rounds-83`) | `mol1` | Dense `--fp8 --approx=2`, the first list with `--memory=24` | `rounds/subset-r35-cap24.txt`, 14, and `rounds/subset-r35-long.txt`, 3 | 728 to 733, after a miss 734 to 739 |
 
-R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41 and R42 fold every target, so points 1 and 2 of the rule are one. R35 folds 17 targets, see its rule. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
+R5, R6, R8, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R36, R37, R38, R39, R40, R41, R42 and R43 fold every target, so points 1 and 2 of the rule are one. R35 folds 17 targets, see its rule. Of R1 to R4 and R7 (900 tokens): below their lengths both builds give the same bytes, so the other FoldBench targets count as unchanged. That holds for R1, R2 and R11 as built. The arms of R3 and
 R4 also change shorter lengths (R3 from 600 tokens, R4 through its second `--define`); if one passes, it is switched on from 961 tokens
 only, so nothing shorter changes there either (found by KESTREL). In R4, R6, R8 and R12 a target too large for the
 card fails on both sides and is left out of both: name it in the report. R3 is the second half of a round
@@ -536,6 +537,23 @@ card, and `--confidence=summary`. The 17 targets are judged together, seeds pool
 FoldBench's 150 targets with the others counted as unchanged, as they are on a whole H100, on the 17 alone, and for ligand success of the top sample and of all samples. Each list is
 reported apart too. `compare.py` takes one folder a seed, so the two lists are pooled here from the tables. After a miss, seeds 734 to 739 are folded in both arms and all twelve decide.
 Please name failed targets. No bond check: the denoiser does not change. A pass applies to Mol-1 in this mode on H100 cards.
+
+**R43, fixed 2027-01-02 10:13 UTC, before any fold of its seeds.** Three builds for sm_80 from one source and compiler,
+[`5372838d7`](https://github.com/sokrypton/colabfold-cuda/commit/5372838d7f2059ca5937183bb03a4fe799f8bf38) (branch `rounds-85`, the coming Batch 85) with
+cpp `92112d112`: the reference, arm D and arm C. FALSIFY measured 3.4, 2.8 and 3.3% less time for D and 4.7, 5.2 and 6.4% less for C in whole folds
+of 896, 1,064 and 1,490 tokens on an A100. Leave the `AF3_CROSSQK_*` environment variables unset.
+
+Before scoring, check at 1,000 tokens that each build gives a different file and repeats its own, and at 600 tokens that all three give the
+same file. Report any failed check before going on.
+
+Use `--settings=--defaults` and `--fp8 --approx=2`, without `--spatt`, one `--seeds=N` a run, all three builds of a seed on the same card. All
+150 targets count. Those below 768 tokens may be folded with the reference alone if the three builds give the same files for all of them at seed
+800; they then count as unchanged. Each arm is compared with the reference and decided by itself. It passes if the whole 95% interval of the
+change in mean DockQ is above -0.02 and not entirely below 0, and the interval of the change in ligand success of the top sample is not entirely
+below 0. An interval for the ligands that ends at exactly 0 is a miss unless no result changed. After a miss, seeds 806 to 811 are folded in the
+reference and that arm, and all twelve decide together. The targets of 768 tokens and more are reported separately too, without deciding. A
+target that fails in one build alone is a miss for that arm; one that fails in all is left out and named. Count overflow retries. No bond check:
+the denoiser does not change. If both pass, C goes on, being the faster one. A pass applies to OpenBind-0 in this mode on cards with 108 SMs.
 
 **R42, fixed 2027-01-02 06:20 UTC, before any fold of its seeds.** Both arms from one source and compiler, changing only the two switches. Both
 are folded with `--fp8 --approx=2`; the reference keeps OFold's 16-bit path there, and the arm gives the reference's files in every other
