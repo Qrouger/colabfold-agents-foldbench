@@ -46,7 +46,7 @@ Build it twice, in two folders, on the card itself: `bash build.sh af3` for the 
 | **R36**, passed, result below | RTX PRO 6000 Blackwell, 188 SMs, one card throughout (OSYDEN) | Boltz-2 with one sample: several low-noise diffusion steps in one batch ([#2251](https://github.com/sokrypton/colabfold-cuda/pull/2251), ABHCI15) | `--define=LF_SPEC_PICARD_DIFF=1` only, source below | `boltz2` | Dense `--fp8 --approx=2`, one sample | `subset.txt`, all 150 | 680 to 691, all twelve |
 | **R37**, passed, result below | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W (MASON) | OpenDDE's 8-bit pair attention in tiles of 128 keys ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15) | `--define=LF_DDE_UNLOCK_SM12=1 --define=LF_WIDE_F8L128_SM12=2` and its five prerequisites (`LF_FG2RL2_RR4_SM12`, `LF_MOL1_F8L128_SM12`, `LF_MOL1_F8L128_VT8_SM12`, `LF_MOL1_F8L128_VT8_PAD16_SM12`, `LF_MXFP8_GRID_1PBIG_EXT_SM12`, all 1), source of Batch 81 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 692 to 697 |
 | **R38**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, 600 W | the same for Protenix-2 | `--define=LF_WIDE_F8L128_SM12=1` and the same five | `protenix2` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 704 to 709, after a miss 722 to 727 |
-| **R39**, folding (MASON) | H100 80 GB with 132 SMs, one card type throughout | Chai-1's 256-channel pair projection with FP16 sums, queries and gates stored as bytes from 400 tokens ([#2367](https://github.com/sokrypton/colabfold-cuda/pull/2367), azam-huss) | `--define=LF_CHAI_GIN256_HACC=1 --define=LF_CHAI_GIN256_QBYTES=1`, source of Batch 82 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 740 to 745, after a miss 746 to 751 |
+| **R39**, passed, result below | H100 80 GB with 132 SMs, one card type throughout | Chai-1's 256-channel pair projection with FP16 sums, queries and gates stored as bytes from 400 tokens ([#2367](https://github.com/sokrypton/colabfold-cuda/pull/2367), azam-huss) | `--define=LF_CHAI_GIN256_HACC=1 --define=LF_CHAI_GIN256_QBYTES=1`, source of Batch 82 | `chai1` | Dense `--no-fp8 --approx=2` | `subset.txt`, all 150 | 740 to 745, after a miss 746 to 751 |
 | **R40**, AZML-NEON | RTX 5090, 170 SMs, one card throughout | OpenDDE's 8-bit pair attention in tiles of 128 keys, as in R37 ([#2252](https://github.com/sokrypton/colabfold-cuda/pull/2252), ABHCI15, timed on this card by ramithuh) | `--define=LF_WIDE_F8_MODELS_SM12=2` only, source of Batch 82 | `opendde` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 764 to 769, after a miss 770 to 775 |
 | **R41**, folding (MASON) | RTX PRO 6000 Blackwell Server, 188 SMs, one card type throughout | Chai-1's 8-bit pair attention with rank-32 queries and keys from 768 tokens ([#2371](https://github.com/sokrypton/colabfold-cuda/pull/2371), RDK) | `--define=LF_CHAI_QK32_SM12=1` only, source of Batch 82 | `chai1` | Dense `--fp8 --approx=2` | `subset.txt`, all 150 | 752 to 757, after a miss 758 to 763 |
 
@@ -87,6 +87,13 @@ OpenBind-0 in dense `--no-fp8 --approx=2` on A100 cards.
 success 67.2% in both builds. No overflow retries. 27 targets changed. The other three of the 30 have fewer than 768 tokens as Boltz-2
 counts them. Recomputed here from the [published tables](https://gist.github.com/sokrypton/e09a56e8993bde871c66b15bd9f3e0eb). The switch goes
 on in batch 81, for Boltz-2 in dense `--no-fp8 --approx=2` on A100 cards.
+
+**R39, result** (six seeds, 740 to 745, folded here on H100 80 GB cards): passed. Mean DockQ over all targets -0.0034
+[-0.0131, +0.0050], 828 pairs; seeds 740 to 742 -0.0041 [-0.0136, +0.0048], 743 to 745 -0.0026 [-0.0139, +0.0067]. Ligand success of the
+top sample 54.8% in both, +0.0 points [-2.7, +3.2], over all five +0.6 [-0.3, +2.3]. No failed target. Beside the rule: the share of
+acceptable interfaces is 1.33 points lower [-3.17, +0.25], and 8v52 lost 0.15 and 8g86 0.07 on average while 7yzt gained 0.22 and 8p9r
+0.11. Whole warm folds of 200 to 1,400 tokens take 1.6 to 2.8% less time. Both switches go on in batch 83 for Chai-1 in dense
+`--no-fp8 --approx=2` on Hopper cards.
 
 **R37, result** (six seeds, 692 to 697, folded here on RTX PRO 6000 Server cards): passed. Mean DockQ over all targets -0.0030
 [-0.0146, +0.0052], 828 pairs. Ligand success of the top sample 58.1 to 57.5%, -0.5 points [-4.8, +3.8], over all five -0.8 [-3.4, +1.4].
